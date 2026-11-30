@@ -848,7 +848,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
   set hass(hass) {
     const first = !this._hass;
     this._hass = hass;
-    if (!this.shadowRoot) this._build();
+    if (!this.shadowRoot) { this._build(); this._showFind(); }
     if (first) { this._subscribe(); this._load(); }
     const c = this._config || {};
     const dl = c.deadline_entity ? hass.states[c.deadline_entity] : null;
@@ -868,9 +868,11 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     if (this._hass) { this._subscribe(); this._load(); }
     if (!this._tick) this._tick = scheduleRefresh(() => this._load());
     if (!this._cdTimer) this._cdTimer = setInterval(() => this._renderCountdown(), 30 * 1000);
+    this._showFind();
   }
 
   disconnectedCallback() {
+    this._showFind(false);
     if (this._tick) { this._tick(); this._tick = null; }
     if (this._cdTimer) { clearInterval(this._cdTimer); this._cdTimer = null; }
     if (this._unsub) { this._unsub.then((u) => u && u()).catch(() => {}); this._unsub = null; }
@@ -1339,8 +1341,76 @@ class FridgeAssistantShoppingCard extends HTMLElement {
           box-shadow: 0 2px 8px rgba(0, 0, 0, .15); }
         .flash ha-icon { --mdc-icon-size: 20px; flex: 0 0 auto; }
         .err { margin-top: 12px; color: var(--error-color); font-size: 14px; }
+        /* Find: a floating search button, and a bar at the bottom while finding. */
+        .fabs { display: none; position: fixed; margin: 0; padding: 0; border: none; background: transparent; overflow: visible;
+          inset: auto calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) auto; }
+        .fabs:popover-open { display: flex; }
+        .fab { display: flex; align-items: center; justify-content: center; padding: 0; width: 56px; height: 56px; cursor: pointer;
+          border-radius: 16px; border: none; box-shadow: 0 3px 10px rgba(0,0,0,.3);
+          background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .fab ha-icon { --mdc-icon-size: 26px; }
+        .find { display: none; position: fixed; margin: 0 auto; padding: 10px 10px 8px; border: none; overflow: visible;
+          inset: auto 0 calc(12px + env(safe-area-inset-bottom, 0px)) 0; width: calc(100vw - 24px); max-width: 560px;
+          box-sizing: border-box; border-radius: 18px; box-shadow: 0 4px 16px rgba(0,0,0,.3);
+          background: var(--card-background-color, #fff); color: var(--primary-text-color); }
+        .find:popover-open { display: block; }
+        .frow { display: flex; align-items: center; gap: 4px; }
+        .frow > ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); margin: 0 4px; }
+        .frow input { flex: 1 1 auto; min-width: 0; font: inherit; font-size: 16px; padding: 8px 4px; border: none; outline: none;
+          background: transparent; color: var(--primary-text-color); }
+        .frow input::-webkit-search-cancel-button { display: none; }
+        .fpos { font-size: 13px; color: var(--secondary-text-color); white-space: nowrap; padding: 0 4px; }
+        .frow button { background: none; border: none; padding: 6px; cursor: pointer; color: var(--primary-text-color); border-radius: 10px; }
+        .frow button:disabled { opacity: .35; cursor: default; }
+        .frow button ha-icon { --mdc-icon-size: 22px; }
+        .fchips { display: flex; gap: 6px; overflow-x: auto; padding-top: 8px; scrollbar-width: none; }
+        .fchips:empty { display: none; }
+        .fchip { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; font: inherit; font-size: 13px; cursor: pointer;
+          padding: 5px 10px; border-radius: 999px; border: 1px solid var(--divider-color);
+          background: var(--card-background-color); color: var(--primary-text-color); }
+        .fchip b { font-weight: 600; }
+        .fchip.need b { color: var(--error-color, #db4437); }
+        .fchip.have b { color: var(--success-color, #43a047); }
+        .fchip.added b { color: var(--primary-color); }
+        .fchip.cur { border: 2px solid var(--primary-color); padding: 4px 9px; }
+        .row.hit > .line { background: color-mix(in srgb, var(--primary-color) 8%, transparent); border-radius: 12px; }
+        .row.cur { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 12px; }
+        /* Room to scroll the last rows above the find bar. */
+        ha-card.finding { padding-bottom: 140px; }
       </style>
-      <ha-card><div id="body"></div></ha-card>`;
+      <ha-card><div id="body"></div></ha-card>
+      <div class="fabs" id="fabs" popover="manual">
+        <button class="fab" id="sfab" aria-label="Find an item" title="Find an item"><ha-icon icon="mdi:magnify"></ha-icon></button>
+      </div>
+      <div class="find" id="find" popover="manual" role="search">
+        <div class="frow"><ha-icon icon="mdi:magnify"></ha-icon>
+          <input id="fq" type="search" placeholder="Find on the list" autocomplete="off" enterkeyhint="search" aria-label="Find on the list">
+          <span class="fpos" id="fpos" aria-live="polite"></span>
+          <button id="fprev" aria-label="Previous match" title="Previous"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button id="fnext" aria-label="Next match" title="Next"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+          <button id="fclose" aria-label="Close" title="Close"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        <div class="fchips" id="fchips"></div>
+      </div>`;
+    root.getElementById("sfab").addEventListener("click", () => this._openFind());
+    root.getElementById("fclose").addEventListener("click", () => this._closeFind());
+    root.getElementById("fprev").addEventListener("click", () => this._stepFind(-1));
+    root.getElementById("fnext").addEventListener("click", () => this._stepFind(1));
+    root.getElementById("fq").addEventListener("input", (ev) => {
+      if (!this._find) return;
+      this._find.q = ev.target.value;
+      this._find.cur = null;
+      clearTimeout(this._findTimer);
+      this._findTimer = setTimeout(() => this._goFind(0), 150);
+    });
+    root.getElementById("fq").addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); this._stepFind(ev.shiftKey ? -1 : 1); }
+      else if (ev.key === "Escape") { ev.preventDefault(); this._closeFind(); }
+    });
+    root.getElementById("fchips").addEventListener("click", (ev) => {
+      const c = ev.target.closest("[data-i]");
+      if (c) this._goFind(Number(c.dataset.i));
+    });
     const body = root.getElementById("body");
     const onField = (ev) => {
       if (!this._form || !ev.target.dataset.field) return;
@@ -1416,7 +1486,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     const thumb = g.photo
       ? `<img class="th" src="${esc(g.photo)}" alt="" loading="lazy">`
       : `<span class="th emo" style="--tint:${aisle.color}">${esc((g.emoji && g.emoji !== "🍽️" ? g.emoji : null) || foodEmoji(g.name) || aisle.emoji)}</span>`;
-    return `<div class="row${saving ? " saving" : ""}">
+    return `<div class="row${saving ? " saving" : ""}" data-rid="${esc(rowId)}">
       <button class="line" data-act="toggle" data-key="${k}" data-sec="${sec}" aria-expanded="${open}">
         ${thumb}<span class="n">${esc(g.name)}</span><span class="a">${esc(row.text)}</span>
       </button>${detail}</div>`;
@@ -1588,6 +1658,119 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       + section("have", "Have", have, "Nothing in stock for it yet.")
       + section("added", "Added", added, "Nothing in the basket yet.")
       + (this._error ? `<div class="err">${esc(this._error)}</div>` : "");
+    this._paintFind();
+  }
+
+  /* ---- find ---------------------------------------------------------------
+   * The floating search button opens a bar at the bottom. Every row whose
+   * name has all the typed words is a match, in list order (Need, Have,
+   * Added; by aisle). Chips show each match and its section; the arrows,
+   * Enter or a chip move between them, opening and scrolling to the row. */
+
+  /* The button and the bar live in the top layer so HA's scrolling view
+   * can't clip them; only while this card is on screen. */
+  _showFind(on = this.isConnected) {
+    const r = this.shadowRoot;
+    if (!r) return;
+    const set = (el, show) => {
+      if (!el || !el.showPopover) return;
+      try { if (show) el.showPopover(); else el.hidePopover(); } catch (e) { /* already so */ }
+    };
+    set(r.getElementById("fabs"), on && !this._find);
+    set(r.getElementById("find"), on && !!this._find);
+  }
+
+  _openFind() {
+    this._find = this._find || { q: "", cur: null };
+    this._showFind();
+    const card = this.shadowRoot.querySelector("ha-card");
+    if (card) card.classList.add("finding");
+    const q = this.shadowRoot.getElementById("fq");
+    q.value = this._find.q;
+    q.focus();
+    this._paintFind();
+  }
+
+  _closeFind() {
+    this._find = null;
+    clearTimeout(this._findTimer);
+    this._showFind();
+    const card = this.shadowRoot.querySelector("ha-card");
+    if (card) card.classList.remove("finding");
+    this._paintFind();
+  }
+
+  _findMatches() {
+    if (!this._find || !this._groups) return [];
+    const words = this._find.q.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    const rows = this._rows();
+    const out = [];
+    for (const [sec, label] of [["need", "Need"], ["have", "Have"], ["added", "Added"]]) {
+      for (const a of AISLES) {
+        for (const r of rows[sec]) {
+          if (aisleOf(r.g) !== a) continue;
+          const name = String(r.g.name || "").toLowerCase();
+          if (words.every((w) => name.includes(w))) out.push({ sec, label, g: r.g, rid: `${sec}|${r.g.key}` });
+        }
+      }
+    }
+    return out;
+  }
+
+  _stepFind(d) {
+    const m = this._findMatches();
+    if (!m.length) return;
+    const i = m.findIndex((x) => x.rid === this._find.cur);
+    this._goFind(i < 0 ? 0 : (i + d + m.length) % m.length);
+  }
+
+  /* Show match i: its section unfolded, the row open and in view. */
+  _goFind(i) {
+    if (!this._find) return;
+    const m = this._findMatches();
+    if (!m.length) { this._find.cur = null; this._paintFind(); return; }
+    const hit = m[Math.max(0, Math.min(i, m.length - 1))];
+    this._find.cur = hit.rid;
+    this._collapsed.delete(hit.sec);   // for now; folding again is remembered as usual
+    if (this._open !== hit.rid) { this._open = hit.rid; this._form = null; }
+    this._render();
+    const row = this.shadowRoot.querySelector(`.row[data-rid="${CSS.escape(hit.rid)}"]`);
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  /* The bar's count and chips, and which rows are highlighted. */
+  _paintFind() {
+    const r = this.shadowRoot;
+    if (!r) return;
+    r.querySelectorAll(".row.hit, .row.cur").forEach((el) => el.classList.remove("hit", "cur"));
+    const pos = r.getElementById("fpos");
+    const chips = r.getElementById("fchips");
+    if (!this._find || !pos) return;
+    const m = this._findMatches();
+    // A match that moved (Have, Added…) stays current in its new section.
+    let i = m.findIndex((x) => x.rid === this._find.cur);
+    if (i < 0 && this._find.cur) {
+      const key = this._find.cur.slice(this._find.cur.indexOf("|") + 1);
+      i = m.findIndex((x) => x.g.key === key);
+      if (i >= 0) this._find.cur = m[i].rid;
+    }
+    for (const x of m) {
+      const el = r.querySelector(`.row[data-rid="${CSS.escape(x.rid)}"]`);
+      if (el) el.classList.add("hit");
+      if (el && x.rid === this._find.cur) el.classList.add("cur");
+    }
+    const typed = !!this._find.q.trim();
+    pos.textContent = !typed ? "" : !this._groups ? "Loading…" : !m.length ? "No match"
+      : i < 0 ? `${m.length} found` : `${i + 1} of ${m.length}`;
+    r.getElementById("fprev").disabled = m.length < 2;
+    r.getElementById("fnext").disabled = m.length < 2 && i >= 0;
+    chips.innerHTML = m.length > 1 || (m.length === 1 && i < 0)
+      ? m.map((x, n) => `<button class="fchip ${x.sec}${n === i ? " cur" : ""}" data-i="${n}"
+          aria-current="${n === i}"><b>${x.label}</b>${esc(x.g.name)}</button>`).join("")
+      : "";
+    const cur = chips.querySelector(".fchip.cur");
+    if (cur) cur.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 }
 

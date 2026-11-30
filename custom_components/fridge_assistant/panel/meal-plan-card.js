@@ -1375,6 +1375,9 @@ class FridgeAssistantShoppingCard extends HTMLElement {
         .fchip.cur { border: 2px solid var(--primary-color); padding: 4px 9px; }
         .row.hit > .line { background: color-mix(in srgb, var(--primary-color) 8%, transparent); border-radius: 12px; }
         .row.cur { outline: 2px solid var(--primary-color); outline-offset: 2px; border-radius: 12px; }
+        /* A found row lands just under HA's header and tabs, clear of the
+           on-screen keyboard and the find bar. */
+        .row { scroll-margin-top: 120px; }
         /* Room to scroll the last rows above the find bar. */
         ha-card.finding { padding-bottom: 140px; }
       </style>
@@ -1682,6 +1685,32 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     };
     set(r.getElementById("fabs"), on && !this._find);
     set(r.getElementById("find"), on && !!this._find);
+    this._trackViewport(on && !!this._find);
+  }
+
+  /* With the keyboard up, Android shrinks only the visible part of the page,
+   * so a bar fixed to the page bottom sits behind the keyboard and falls out
+   * of view when the list scrolls. Keep it on the bottom of what's visible. */
+  _trackViewport(on) {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    if (on && !this._vvFn) {
+      this._vvFn = () => {
+        const bar = this.shadowRoot && this.shadowRoot.getElementById("find");
+        if (!bar) return;
+        const gap = Math.max(0, window.innerHeight - (vv.offsetTop + vv.height));
+        bar.style.bottom = `calc(${Math.round(gap)}px + 12px + env(safe-area-inset-bottom, 0px))`;
+      };
+      vv.addEventListener("resize", this._vvFn);
+      vv.addEventListener("scroll", this._vvFn);
+      window.addEventListener("scroll", this._vvFn, { passive: true });
+      this._vvFn();
+    } else if (!on && this._vvFn) {
+      vv.removeEventListener("resize", this._vvFn);
+      vv.removeEventListener("scroll", this._vvFn);
+      window.removeEventListener("scroll", this._vvFn);
+      this._vvFn = null;
+    }
   }
 
   _openFind() {
@@ -1740,7 +1769,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     if (this._open !== hit.rid) { this._open = hit.rid; this._form = null; }
     this._render();
     const row = this.shadowRoot.querySelector(`.row[data-rid="${CSS.escape(hit.rid)}"]`);
-    if (row) row.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (row) row.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   /* The bar's count and chips, and which rows are highlighted. */

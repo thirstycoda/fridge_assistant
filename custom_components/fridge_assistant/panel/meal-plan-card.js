@@ -1398,13 +1398,17 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     root.getElementById("fnext").addEventListener("click", () => this._stepFind(1));
     root.getElementById("fq").addEventListener("input", (ev) => {
       if (!this._find) return;
+      // The count and chips follow each key; the list only jumps once
+      // typing pauses, and not for a single letter.
       this._find.q = ev.target.value;
       this._find.cur = null;
+      this._paintFind();
       clearTimeout(this._findTimer);
-      this._findTimer = setTimeout(() => this._goFind(0), 150);
+      if (this._find.q.trim().length < 2) return;
+      this._findTimer = setTimeout(() => this._goFind(0), 900);
     });
     root.getElementById("fq").addEventListener("keydown", (ev) => {
-      if (ev.key === "Enter") { ev.preventDefault(); this._stepFind(ev.shiftKey ? -1 : 1); }
+      if (ev.key === "Enter") { ev.preventDefault(); clearTimeout(this._findTimer); this._stepFind(ev.shiftKey ? -1 : 1); }
       else if (ev.key === "Escape") { ev.preventDefault(); this._closeFind(); }
     });
     root.getElementById("fchips").addEventListener("click", (ev) => {

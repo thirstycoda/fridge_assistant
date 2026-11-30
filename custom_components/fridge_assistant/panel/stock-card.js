@@ -25,6 +25,12 @@ const LOCATIONS = [
 ];
 const LOC = Object.fromEntries(LOCATIONS.map((l) => [l.key, l]));
 const OWN_CODE_RE = /^([A-Z]{2}\d{2}|\d{2}[A-Z]{2})(?:-(\d{1,2}))?$/;
+/* Labels carry a QR of a Home Assistant tag link (…/tag/fa-AB12-3); take the
+ * item code out of it so a QR reads the same as the typed code. */
+const tagCode = (raw) => {
+  const m = /\/tag\/fa-([A-Za-z0-9-]+)/i.exec(String(raw || ""));
+  return m ? m[1] : String(raw || "");
+};
 const BASE_UNIT = { kg: ["g", 1000], l: ["ml", 1000], cl: ["ml", 10] };
 const ANY_UNITS = ["each", "g", "kg", "ml", "l"];
 const PRINT_REASONS = {
@@ -310,9 +316,16 @@ class FridgeAssistantStockCard extends HTMLElement {
   connectedCallback() {
     if (this._hass && !this._unsub) this._subscribe();
     this._showFabs(true);
+    if (!this._onNav) this._onNav = () => setTimeout(() => this._deepLink(), 0);
+    window.addEventListener("location-changed", this._onNav);
+    window.addEventListener("popstate", this._onNav);
   }
 
   disconnectedCallback() {
+    if (this._onNav) {
+      window.removeEventListener("location-changed", this._onNav);
+      window.removeEventListener("popstate", this._onNav);
+    }
     this._showFabs(false);
     this._stopCamera();
     if (this._unsub) { this._unsub.then((u) => u && u()).catch(() => {}); this._unsub = null; }
@@ -326,6 +339,7 @@ class FridgeAssistantStockCard extends HTMLElement {
       this._state = msg;
       this._tplById = new Map((msg.templates || []).map((t) => [t.id, t]));
       this._renderList();
+      this._deepLink();
       if (this._dlg && this._dlg.mode === "item") {
         // Don't redraw under a half-typed amount or a label choice.
         if (this._item(this._dlg.id)) { if (!this._dlg.sub || this._dlg.sub === "toss") this._renderDlg(); }
@@ -539,6 +553,33 @@ class FridgeAssistantStockCard extends HTMLElement {
     this._dlg = null;
     const dlg = this.shadowRoot && this.shadowRoot.getElementById("dlg");
     if (dlg && dlg.open) dlg.close();
+  }
+
+  /* ?item=AB12 in the address (a scanned label QR sends the phone here)
+   * opens that item. When the tab's path is this card's location and the
+   * item lives elsewhere, hop to the sibling tab named after its location. */
+  _deepLink() {
+    if (!this._state || !this.isConnected) return;
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("item");
+    if (!raw) return;
+    const val = tagCode(raw).trim().toUpperCase();
+    const own = OWN_CODE_RE.exec(val);
+    const base = own ? own[1] : val;
+    const it = this._items().find((i) => (i.code || "").toUpperCase() === base);
+    const segs = window.location.pathname.split("/");
+    const here = segs[segs.length - 1];
+    if (it && it.location && it.location !== this._config.location && here === this._config.location) {
+      segs[segs.length - 1] = it.location;
+      history.replaceState(history.state, "", `${segs.join("/")}?item=${encodeURIComponent(val)}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: true } }));
+      return;
+    }
+    params.delete("item");
+    const rest = params.toString();
+    history.replaceState(history.state, "", window.location.pathname + (rest ? `?${rest}` : "") + window.location.hash);
+    if (it) this._openItem(it.id);
+    else this._toast(`Nothing in stock has label ${val} — it may already be used up.`, { bad: true });
   }
 
   _openItem(id) {
@@ -1197,7 +1238,7 @@ class FridgeAssistantStockCard extends HTMLElement {
   }
 
   async _onCode(raw, typed = false) {
-    const val = String(raw || "").trim().toUpperCase().replace(/^\*|\*$/g, "");
+    const val = tagCode(raw).trim().toUpperCase().replace(/^\*|\*$/g, "");
     if (this._looking) return;
     const own = OWN_CODE_RE.exec(val);
     if (own) {

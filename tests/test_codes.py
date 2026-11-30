@@ -42,3 +42,12 @@ class TestGenerateCode(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestTagLink:
+    """Label QR codes hold a Home Assistant tag link around the code."""
+
+    def test_tag_link_gives_code(self):
+        split_portion_code = codes.split_portion_code
+        assert split_portion_code("https://www.home-assistant.io/tag/fa-AB12") == ("AB12", None)
+        assert split_portion_code("https://www.home-assistant.io/tag/fa-ab12-3") == ("AB12", 3)

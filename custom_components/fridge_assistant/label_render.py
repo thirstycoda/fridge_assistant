@@ -185,45 +185,40 @@ def _wrap(draw, text, font, max_w, max_lines):
     return [_ellipsize(draw, line, font, max_w) for line in lines]
 
 
-# --- Code 39 barcode (self contained, scannable) ---------------------------
-_C39 = {
-    "0": "nnnwwnwnn", "1": "wnnwnnnnw", "2": "nnwwnnnnw", "3": "wnwwnnnnn",
-    "4": "nnnwwnnnw", "5": "wnnwwnnnn", "6": "nnwwwnnnn", "7": "nnnwnnwnw",
-    "8": "wnnwnnwnn", "9": "nnwwnnwnn", "A": "wnnnnwnnw", "B": "nnwnnwnnw",
-    "C": "wnwnnwnnn", "D": "nnnnwwnnw", "E": "wnnnwwnnn", "F": "nnwnwwnnn",
-    "G": "nnnnnwwnw", "H": "wnnnnwwnn", "I": "nnwnnwwnn", "J": "nnnnwwwnn",
-    "K": "wnnnnnnww", "L": "nnwnnnnww", "M": "wnwnnnnwn", "N": "nnnnwnnww",
-    "O": "wnnnwnnwn", "P": "nnwnwnnwn", "Q": "nnnnnnwww", "R": "wnnnnnwwn",
-    "S": "nnwnnnwwn", "T": "nnnnwnwwn", "U": "wwnnnnnnw", "V": "nwwnnnnnw",
-    "W": "wwwnnnnnn", "X": "nwnnwnnnw", "Y": "wwnnwnnnn", "Z": "nwwnwnnnn",
-    "-": "nwnnnnwnw", ".": "wwnnnnwnn", " ": "nwwnnnwnn", "$": "nwnwnwnnn",
-    "/": "nwnwnnnwn", "+": "nwnnnwnwn", "%": "nnnwnwnwn", "*": "nwnnwnwnn",
-}
+# --- QR code ---------------------------------------------------------------
+# The QR holds a Home Assistant tag link. A phone's own camera opens it in the
+# Home Assistant app, which fires ``tag_scanned`` with tag id ``fa-<CODE>``;
+# the in-app scanner reads the same QR and takes the code from the link.
+TAG_URL = "https://www.home-assistant.io/tag/"
+TAG_PREFIX = "fa-"
 
 
-def _draw_barcode(draw, code, cx, top, height, narrow=3, ratio=3):
-    """Draw a Code 39 barcode centred on ``cx``. Returns (width, bottom)."""
-    payload = "*" + str(code).upper() + "*"
-    wide = narrow * ratio
-    # Compute total width first (for centring). 1 narrow gap between chars.
-    def char_w(ch):
-        return sum(wide if e == "w" else narrow for e in _C39[ch])
-    total = sum(char_w(c) for c in payload) + narrow * (len(payload) - 1)
-    x = cx - total / 2
-    for i, ch in enumerate(payload):
-        pattern = _C39.get(ch)
-        if not pattern:
-            continue
-        bar = True  # patterns start with a bar, then alternate
-        for e in pattern:
-            w = wide if e == "w" else narrow
-            if bar:
-                draw.rectangle([x, top, x + w - 1, top + height], fill=BLACK)
-            x += w
-            bar = not bar
-        if i < len(payload) - 1:
-            x += narrow  # inter-character gap (space)
-    return total, top + height
+def tag_url(code: str) -> str:
+    return f"{TAG_URL}{TAG_PREFIX}{str(code).upper()}"
+
+
+def _draw_qr(draw, data, x, top, size):
+    """Draw a QR code for ``data`` in a ``size`` square at (x, top).
+
+    Modules are whole pixels so the printer never smears a module edge; the
+    symbol is centred in the square. Returns the drawn side length.
+    """
+    import segno  # pure Python, declared in manifest requirements
+
+    qr = segno.make(data, error="l", micro=False)
+    rows = list(qr.matrix)
+    n = len(rows)
+    mod = max(1, size // n)
+    side = mod * n
+    ox = x + (size - side) // 2
+    oy = top + (size - side) // 2
+    for r, row in enumerate(rows):
+        for c, v in enumerate(row):
+            if v:
+                draw.rectangle([ox + c * mod, oy + r * mod,
+                                ox + (c + 1) * mod - 1, oy + (r + 1) * mod - 1],
+                               fill=BLACK)
+    return side
 
 
 # --- date helpers ----------------------------------------------------------
@@ -386,29 +381,22 @@ def render_label(item: dict[str, Any], ctx: dict[str, Any] | None = None) -> Ima
     else:
         code_heading = s["code"]
     d.line([0, y, W - 1, y], fill=BLACK, width=max(1, S(2)))
-    y += S(22)
-    _draw_tracked(d, (0, y), code_heading, sans_bold(S(26)), tracking=S(10),
-                  anchor_center=cx)
-    y += S(40)
-    code_font, _ = _fit_font(d, code, mono_bold, inner_w - S(40), start=S(176),
-                             min_size=S(90))
+    y += S(26)
+    # QR on the left, the readable code beside it. The QR carries the tag
+    # link (see tag_url) so a phone camera can open the item directly.
+    q = S(250)
+    _draw_qr(d, tag_url(code), MX, y, q)
+    rx = MX + q + S(30)
+    rw = W - MX - rx
+    _draw_tracked(d, (rx, y + S(12)), code_heading, sans_bold(S(26)),
+                  tracking=S(6))
+    code_font, _ = _fit_font(d, code, mono_bold, rw, start=S(150),
+                             min_size=S(48))
     cw, ch, cl, ct = _text_size(d, code, code_font)
-    d.text((cx - cw / 2 - cl, y), code, font=code_font, fill=BLACK)
-    y += ch + S(56)
-    bar_height = S(108)
-    # Fit the Code 39 module count to the width: one char = 16 narrow units
-    # (incl. inter-char gap) and the quiet zones need 10 per side. Shrink the
-    # module before ever clipping; when even 2 px modules can't fit (long
-    # portion sub-codes on a narrow roll), drop the bars — an edge-clipped
-    # barcode without quiet zones scans as garbage, and the big human-readable
-    # code stays.
-    units = (len(code) + 2) * 16 - 1 + 20
-    narrow = min(max(2, round(3 * sc)), max(1, W // units))
-    if narrow >= 2:
-        _draw_barcode(d, code, cx, y, height=bar_height, narrow=narrow, ratio=3)
-        y += bar_height + S(24)
-    else:
-        y += S(8)
+    top = y + S(50)
+    d.text((rx - cl, top + (q - S(50) - ch) / 2 - ct), code, font=code_font,
+           fill=BLACK)
+    y += q + S(26)
     d.line([0, y, W - 1, y], fill=BLACK, width=max(1, S(2)))
     y += S(22)
 

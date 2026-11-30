@@ -4,7 +4,7 @@
 import { esc } from "../lib/format.js";
 
 async function makeDetector() {
-  const wanted = ["code_39", "code_128", "ean_13", "ean_8", "upc_a", "upc_e"];
+  const wanted = ["qr_code", "code_39", "code_128", "ean_13", "ean_8", "upc_a", "upc_e"];
   let formats;
   try {
     const sup = await window.BarcodeDetector.getSupportedFormats();
@@ -129,6 +129,9 @@ export async function openScanner(panel) {
   const setStatus = (t) => { const s = q("#sc-status"); if (s) s.textContent = t; };
   // Debounced router: search opens the item; eat marks it eaten and keeps scanning.
   const handle = (raw) => {
+    // Label QR codes hold a tag link (…/tag/fa-AB12-3): keep just the code.
+    const m = /\/tag\/fa-([A-Za-z0-9-]+)/i.exec(String(raw || ""));
+    if (m) raw = m[1];
     const now = Date.now();
     if (raw === lastCode && now - lastTs < 2500) return;
     lastCode = raw; lastTs = now;

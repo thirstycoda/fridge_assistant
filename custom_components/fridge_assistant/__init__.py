@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from pathlib import Path
 
@@ -112,6 +113,28 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
+def _panel_fingerprint(panel_dir: Path) -> str:
+    """Short hash of every panel script, so the card URLs change whenever
+    the code does — even when the manifest version doesn't. Without it a
+    phone app's web view can keep running an old card after an update."""
+    digest = hashlib.sha1()
+    for path in sorted(panel_dir.rglob("*.js")):
+        if "vendor" in path.parts:
+            continue
+        digest.update(str(path.relative_to(panel_dir)).encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:10]
+
+
+async def _async_asset_version(hass: HomeAssistant) -> str:
+    """Cache-buster for the panel and card URLs: manifest version + code hash."""
+    version = (await async_get_integration(hass, DOMAIN)).version
+    fingerprint = await hass.async_add_executor_job(
+        _panel_fingerprint, Path(__file__).parent / "panel"
+    )
+    return f"{version}-{fingerprint}"
+
+
 async def _async_register_static(hass: HomeAssistant) -> None:
     if hass.data[DOMAIN].get(_STATIC_REGISTERED):
         return
@@ -135,7 +158,7 @@ async def _async_register_static(hass: HomeAssistant) -> None:
     )
     # Dashboard cards (the unpack, meal plan and stock cards) ship with the integration, so
     # load them on every dashboard without a manual resource entry.
-    version = (await async_get_integration(hass, DOMAIN)).version
+    version = await _async_asset_version(hass)
     frontend.add_extra_js_url(hass, f"{URL_BASE}/panel/unpack-card.js?v={version}")
     frontend.add_extra_js_url(hass, f"{URL_BASE}/panel/meal-plan-card.js?v={version}")
     frontend.add_extra_js_url(hass, f"{URL_BASE}/panel/stock-card.js?v={version}")
@@ -146,9 +169,7 @@ async def _async_register_panel(hass: HomeAssistant) -> None:
     if PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {}):
         return
     sidebar_title = PANEL_TITLE if resolve_language(hass) == "nl" else PANEL_TITLE_EN
-    # The manifest is the single source for the version; a hand-maintained
-    # constant drifted from it, silently breaking this cache-buster.
-    version = (await async_get_integration(hass, DOMAIN)).version
+    version = await _async_asset_version(hass)
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,

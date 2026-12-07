@@ -45,9 +45,11 @@ const SECTIONS = [
   { key: "breakfast", label: "Breakfast", icon: "mdi:coffee-outline" },
   { key: "lunch", label: "Lunch", icon: "mdi:food-takeout-box-outline" },
   { key: "dinner", label: "Dinner", icon: "mdi:silverware-fork-knife" },
+  { key: "snack", label: "Snack", icon: "mdi:food-apple-outline" },
 ];
-// Mealie's other entry types are shown with dinner.
-const SECTION_OF = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner", side: "dinner", dessert: "dinner", snack: "dinner", drink: "dinner" };
+// Mealie's other entry types are shown with dinner. Snacks have their own
+// section, shown only on days with a snack planned.
+const SECTION_OF = { breakfast: "breakfast", lunch: "lunch", dinner: "dinner", side: "dinner", dessert: "dinner", snack: "snack", drink: "dinner" };
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => (
   { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
@@ -699,7 +701,7 @@ class FridgeAssistantMealPlanCard extends HTMLElement {
     this.classList.toggle("past", offset < 0);
     // Notes that aren't a meal slot (e.g. a side note for one person) go below.
     // A note listing its ingredients is a meal wherever it's planned.
-    const extras = entries.filter((e) => !e.recipe && !["breakfast", "lunch", "dinner"].includes(e.entry_type)
+    const extras = entries.filter((e) => !e.recipe && !["breakfast", "lunch", "dinner", "snack"].includes(e.entry_type)
       && !noteItems(e).items.length);
     const meals = entries.filter((e) => !extras.includes(e));
     const sections = SECTIONS.map((s) => ({ ...s, items: meals.filter((e) => SECTION_OF[e.entry_type] === s.key) }))
@@ -1617,7 +1619,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     </div>`;
     };
     // The week's meals: cooked fresh (their ingredients are below) or from the freezer.
-    const TYPE = { breakfast: 0, lunch: 1, dinner: 2 };
+    const TYPE = { breakfast: 0, lunch: 1, dinner: 2, snack: 3 };
     const byDay = (a, b) => String(a.e.mealplan_date).localeCompare(String(b.e.mealplan_date))
       || (TYPE[a.e.entry_type] ?? 3) - (TYPE[b.e.entry_type] ?? 3);
     const fresh = (this._fresh || []).slice().sort(byDay);

@@ -296,3 +296,31 @@ class TestSpellings(unittest.TestCase):
         store.upsert_user_template({"id": "soy-sauce", "name": "Soy sauce", "category": "sauces_spices"})
         self.assertEqual(store.match_ingredient("soya sauce")["id"], "soy-sauce")
         self.assertEqual(store.match_ingredient("soy sauce")["id"], "soy-sauce")
+
+
+class TestReservedFor(unittest.TestCase):
+    def test_reserved_amounts_say_which_meal_holds_them(self):
+        store = make_store("en")
+        tpl = store.upsert_user_template({"id": "test-lentils", "name": "Test lentils",
+                                          "amount_unit": "g", "category": "pantry"})
+        item = store.build_item({"name": "Test lentils", "template_id": tpl["id"], "location": "cupboard",
+                                 "amount": 600, "amount_unit": "g"})
+        store.items[item["id"]] = item
+        lines = [
+            {"food": "test lentils", "quantity": 200, "unit": "g", "reserved": True, "slot": "Friday Dinner"},
+            {"food": "test lentils", "quantity": 150, "unit": "g", "reserved": True, "slot": "Saturday Lunch"},
+            {"food": "test lentils", "quantity": 50, "unit": "g", "reserved": True, "slot": "Saturday Lunch"},
+            {"food": "test lentils", "quantity": 300, "unit": "g", "source": "Dal · Sun"},
+        ]
+        [group] = store.stock_check(lines)
+        self.assertEqual(group["stock"], 600)
+        self.assertEqual(group["reserved"], 400)
+        self.assertEqual(group["reserved_for"], [{"slot": "Friday Dinner", "amount": 200},
+                                                 {"slot": "Saturday Lunch", "amount": 200}])
+        self.assertEqual(group["have"], 200)
+        self.assertEqual(group["short"], 100)
+
+    def test_nothing_reserved(self):
+        store = make_store("en")
+        [group] = store.stock_check([{"food": "pomegranate molass", "quantity": 1, "unit": "tablespoon"}])
+        self.assertEqual(group["reserved_for"], [])

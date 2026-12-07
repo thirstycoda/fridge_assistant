@@ -788,6 +788,7 @@ _LINE_SCHEMA = vol.Schema(
         vol.Optional("date"): vol.Any(None, str),
         vol.Optional("label"): vol.Any(None, str),
         vol.Optional("reserved"): bool,
+        vol.Optional("slot"): vol.Any(None, str),
     },
     extra=vol.REMOVE_EXTRA,
 )

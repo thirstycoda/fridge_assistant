@@ -1246,8 +1246,10 @@ class FridgeStore:
 
         Lines marked ``reserved`` (meals still to come before the ones being
         shopped for) aren't shown: they claim stock first, in ``reserved``,
-        so only what's left over counts towards ``have``. A group that only
-        reserved lines touch is left out.
+        so only what's left over counts towards ``have``, with
+        ``reserved_for`` saying which meals (a line's ``slot``, e.g. "Friday
+        Dinner") hold how much. A group that only reserved lines touch is
+        left out.
         """
         groups: dict[str, dict[str, Any]] = {}
         templates: dict[str, dict[str, Any]] = {}
@@ -1276,13 +1278,15 @@ class FridgeStore:
                 "key": key, "name": name, "template_id": (template or {}).get("id"),
                 "tracked": template is not None, "unit": amount_unit,
                 "need": 0.0, "other": {}, "to_taste": False, "sources": [], "until": None,
-                "label": None, "reserved": 0.0, "shown": False,
+                "label": None, "reserved": 0.0, "reserved_for": {}, "shown": False,
             })
             if line.get("reserved"):
                 if amount_unit and qty > 0:
                     amount = convert(qty, unit, template)
                     if amount is not None:
                         group["reserved"] += amount
+                        slot = line.get("slot") or line.get("source") or ""
+                        group["reserved_for"][slot] = group["reserved_for"].get(slot, 0.0) + amount
                 continue
             group["shown"] = True
             if not group["label"] and line.get("label"):
@@ -1337,6 +1341,10 @@ class FridgeStore:
             spare = max(stock - group["reserved"], 0.0) if stock is not None else None
             have = min(need, spare) if spare is not None else 0.0
             group["reserved"] = round(group["reserved"], 2)
+            group["reserved_for"] = [
+                {"slot": slot, "amount": round(amount, 2)}
+                for slot, amount in group["reserved_for"].items() if amount > 0
+            ]
             group["need"] = round(need, 2)
             group["have"] = round(have, 2)
             group["short"] = round(max(need - have, 0.0), 2)

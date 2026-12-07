@@ -1000,7 +1000,10 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       const add = async (e, reserved) => {
         if (this._done.has(String(e.mealplan_id))) return;
         const day = new Date(`${e.mealplan_date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short" });
-        const mark = (l) => (reserved ? { ...l, reserved: true } : l);
+        // Which meal a reserved line is held for, e.g. "Friday Dinner".
+        const type = String(e.entry_type || "meal");
+        const slot = `${new Date(`${e.mealplan_date}T12:00:00`).toLocaleDateString(undefined, { weekday: "long" })} ${type[0].toUpperCase()}${type.slice(1)}`;
+        const mark = (l) => (reserved ? { ...l, reserved: true, slot } : l);
         if (e.recipe) {
           const src = sources.get(String(e.mealplan_id)) || { source: "fresh" };
           if (src.source === "freezer") {
@@ -1486,8 +1489,11 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       const btns = sec === "need" ? b("added", "Added", "mdi:basket-plus-outline", true) + b("have", "Have", "mdi:check")
         : sec === "have" ? b("need", "Need", "mdi:cart-arrow-down")
           : b("undo", "Undo", "mdi:undo");
-      const kept = g.reserved > 0 && g.unit ? ` · ${esc(amountText(g.reserved, g.unit))} kept for meals before then` : "";
-      const stock = g.unit && g.stock > 0 ? `<div class="stockline">Have ${esc(amountText(g.stock, g.unit))}${kept}</div>` : "";
+      // What the stock is already promised to: meals before this week's.
+      const held = (g.reserved_for || []).length
+        ? g.reserved_for.map((r) => `<div>${esc(amountText(r.amount, g.unit))} is for ${esc(r.slot)}</div>`).join("")
+        : g.reserved > 0 ? `<div>${esc(amountText(g.reserved, g.unit))} is for meals before then</div>` : "";
+      const stock = g.unit && g.stock > 0 ? `<div class="stockline"><div>Have ${esc(amountText(g.stock, g.unit))}</div>${held}</div>` : "";
       const form = this._form && this._form.key === g.key && this._form.sec === sec ? this._amountFormHtml(g, sec) : "";
       detail = `<div class="detail"><div class="meals">${meals}</div>${stock}${form || `<div class="btns">${btns}</div>`}</div>`;
     }

@@ -224,6 +224,16 @@
           "description": "Report what would be taken without changing anything."
         }
       }
+    },
+    "find_dish": {
+      "name": "Find cooked dish",
+      "description": "Find cooked dishes of a recipe in the freezer or fridge with a portion left, oldest first.",
+      "fields": {
+        "recipe": {
+          "name": "Recipe",
+          "description": "Recipe name the dish is named after (or \"from <recipe>\" in its notes)."
+        }
+      }
     }
   }
 }

@@ -224,6 +224,16 @@
           "description": "Laat zien wat er afgehaald zou worden zonder iets te wijzigen."
         }
       }
+    },
+    "find_dish": {
+      "name": "Gekookt gerecht zoeken",
+      "description": "Zoek gekookte gerechten van een recept in de vriezer of koelkast met nog een portie over, oudste eerst.",
+      "fields": {
+        "recipe": {
+          "name": "Recept",
+          "description": "Naam van het recept waar het gerecht naar heet (of \"from <recept>\" in de notities)."
+        }
+      }
     }
   }
 }

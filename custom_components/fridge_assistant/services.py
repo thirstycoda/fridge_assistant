@@ -36,6 +36,7 @@ from .const import (
     shared_text,
 )
 from .coordinator import FridgeRuntime, get_runtime
+from .dishes import find_dishes
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -86,6 +87,7 @@ SERVICE_PRINT_STICKER = "print_sticker"
 SERVICE_EXPORT_LABEL = "export_label"
 SERVICE_RUN_CHECK = "run_check"
 SERVICE_CONSUME_INGREDIENTS = "consume_ingredients"
+SERVICE_FIND_DISH = "find_dish"
 
 _ALL_SERVICES = [
     SERVICE_ADD_ITEM,
@@ -100,6 +102,7 @@ _ALL_SERVICES = [
     SERVICE_EXPORT_LABEL,
     SERVICE_RUN_CHECK,
     SERVICE_CONSUME_INGREDIENTS,
+    SERVICE_FIND_DISH,
 ]
 
 _SAMPLE_ITEM = {
@@ -202,6 +205,9 @@ EAT_PORTION_SCHEMA = vol.Schema(
 
 ESTIMATE_SCHEMA = vol.Schema({vol.Required("name"): cv.string})
 
+FIND_DISH_SCHEMA = vol.Schema({vol.Required("recipe"): cv.string})
+
+
 PRINT_STICKER_SCHEMA = vol.Schema(
     {
         vol.Required("id"): cv.string,
@@ -297,6 +303,11 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 raise HomeAssistantError(shared_text(hass, "item_not_found", id=item_id))
             raise HomeAssistantError(shared_text(hass, result, n=portion))
         return result
+
+    async def handle_find_dish(call: ServiceCall) -> ServiceResponse:
+        runtime = _get_runtime(hass)
+        dishes = find_dishes(list(runtime.store.items.values()), call.data["recipe"])
+        return {"dishes": dishes, "count": len(dishes)}
 
     async def handle_remove_expired(call: ServiceCall) -> ServiceResponse:
         # Same behaviour as the panel's clean-up mode: completing as "tossed"
@@ -444,6 +455,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_EAT_PORTION, handle_eat_portion,
         schema=EAT_PORTION_SCHEMA, supports_response=SupportsResponse.OPTIONAL,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_FIND_DISH, handle_find_dish,
+        schema=FIND_DISH_SCHEMA, supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REMOVE_EXPIRED, handle_remove_expired,

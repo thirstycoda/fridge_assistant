@@ -95,6 +95,14 @@ eat_portion:
             - tossed
           translation_key: complete_action
 
+find_dish:
+  fields:
+    recipe:
+      required: true
+      example: Chickpea curry
+      selector:
+        text:
+
 remove_expired:
 
 estimate:

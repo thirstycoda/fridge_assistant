@@ -1466,7 +1466,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       if (btn.dataset.act === "toggle") { this._open = this._open === rowId ? null : rowId; this._form = null; this._render(); }
       else if (btn.dataset.act === "added") this._mark(group, "added");
       else if (btn.dataset.act === "undo") this._mark(group, null);
-      else if (btn.dataset.act === "have" || btn.dataset.act === "need") this._openAmount(group, btn.dataset.sec);
+      else if (["have", "need", "amount"].includes(btn.dataset.act)) this._openAmount(group, btn.dataset.sec);
       else if (btn.dataset.act === "save") this._saveAmount(group, btn.dataset.loc === undefined ? (group.in_stock ? null : undefined) : btn.dataset.loc);
       else if (btn.dataset.act === "cancel") { this._form = null; this._render(); }
     });
@@ -1487,7 +1487,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       const b = (act, label, icon, primary) =>
         `<button data-act="${act}" data-key="${k}" data-sec="${sec}" class="${primary ? "primary" : ""}" ${saving ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
       const btns = sec === "need" ? b("added", "Added", "mdi:basket-plus-outline", true) + b("have", "Have", "mdi:check")
-        : sec === "have" ? b("need", "Need", "mdi:cart-arrow-down")
+        : sec === "have" ? b("amount", "Change amount", "mdi:pencil", true) + b("need", "Need", "mdi:cart-arrow-down")
           : b("undo", "Undo", "mdi:undo");
       // What the stock is already promised to: meals before this week's.
       const held = (g.reserved_for || []).length

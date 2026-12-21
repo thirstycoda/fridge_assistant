@@ -8,7 +8,8 @@
  * cooked meal to Fridge Assistant as a dish (choose how many portions, and
  * Freezer or Fridge, and what's going in when it's only part of the meal,
  * e.g. "Carbonara sauce", remembered per recipe) and prints a sticker for
- * each portion. Meals already made show a tick.
+ * each portion. Meals already made show a tick; a skipped meal offers only
+ * "Undo skip", which reopens it.
  * Each recipe meal is cooked or comes from the freezer (the chef's hat /
  * snowflake switch; it starts on the freezer when there's a cooked dish of it
  * there). "Made it" on a cooked meal takes the recipe's ingredients out of
@@ -389,6 +390,30 @@ class FridgeAssistantMealPlanCard extends HTMLElement {
     }
   }
 
+  /* Undo "Skipped": drop the done record and reopen the meal's line, so it
+   * can be made (or skipped) again. Nothing was taken out when it was
+   * skipped, so there is nothing to put back. */
+  async _unskip(entry) {
+    const id = String(entry.mealplan_id);
+    const rec = this._records.get(id);
+    const done = this._done.get(id);
+    if (!rec || !done || !done.skipped || this._busy.has(id)) return;
+    this._busy.add(id);
+    this._render();
+    try {
+      const { done: _drop, ...info } = rec.info;
+      await this._hass.callService("todo", "update_item",
+        { item: rec.uid, status: "needs_action", description: JSON.stringify(info) }, { entity_id: this._config.todo_entity });
+      // Show it as open now rather than waiting for the to-do update.
+      this._done.delete(id);
+    } catch (err) {
+      this._error = `Couldn't undo it: ${err.message || err}`;
+    } finally {
+      this._busy.delete(id);
+      this._render();
+    }
+  }
+
   /* "From the freezer" for a meal the freezer stock doesn't have: put one in. */
   async _addToFreezer(entry) {
     const id = String(entry.mealplan_id);
@@ -584,6 +609,7 @@ class FridgeAssistantMealPlanCard extends HTMLElement {
       // Straight into Mealie's cook mode (?cook=true; older Mealie ignores it).
       else if (btn.dataset.act === "open") window.open(`${this._recipeUrl(entry.recipe)}?cook=true`, "_blank", "noopener");
       else if (btn.dataset.act === "made") this._madeIt(entry);
+      else if (btn.dataset.act === "unskip") this._unskip(entry);
       else if (btn.dataset.act === "src") this._setSource(entry, btn.dataset.src);
       else if (btn.dataset.act === "addfz") this._addToFreezer(entry);
       else if (btn.dataset.act === "nofz") { this._noAddFz.add(id); this._render(); }
@@ -663,7 +689,10 @@ class FridgeAssistantMealPlanCard extends HTMLElement {
         <div class="name">${esc(r.name)}${status ? `<small class="${statusCls}">${status}</small>` : ""}</div>
         ${done && !done.skipped ? `<ha-icon class="made" icon="mdi:check-circle"></ha-icon>` : ""}
       </button>
-      ${open ? `<div class="actions">
+      ${open && done && done.skipped ? `<div class="actions">
+        <button data-act="unskip" data-id="${id}" ${busy ? "disabled" : ""}>
+          <ha-icon icon="mdi:undo"></ha-icon>${busy ? "Undoing…" : "Undo skip"}</button>
+      </div>` : open ? `<div class="actions">
         ${choose}${askAdd}
         ${frozen && !done ? "" : `<button class="mealie" data-act="open" data-id="${id}"><img src="${esc(this._config.mealie_url)}/icons/android-chrome-192x192.png" alt=""
           onerror="this.style.display='none'">View recipe</button>`}
@@ -672,7 +701,7 @@ class FridgeAssistantMealPlanCard extends HTMLElement {
         ${frozen && !done ? "" : `<button data-act="label" data-id="${id}" class="${labelOpen ? "on" : ""}" aria-expanded="${labelOpen}">
           <ha-icon icon="mdi:printer-outline"></ha-icon>Print label</button>`}
       </div>` : ""}
-      ${open && labelOpen ? `<div class="label">
+      ${open && labelOpen && !(done && done.skipped) ? `<div class="label">
         <label class="lname"><span>What's going in</span>
           <input data-id="${id}" data-field="name" value="${esc(opts.name ?? r.name)}" ${printing ? "disabled" : ""}></label>
         <div class="lrow"><span>Portions</span>

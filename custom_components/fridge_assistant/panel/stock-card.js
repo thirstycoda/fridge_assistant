@@ -3,7 +3,7 @@
  * Everything in stock in one place (the pantry, by default), grouped by
  * supermarket aisle like the shopping list and unpack cards. Tap a food to
  * set how many / how much there is, eat, toss, print its label, change its
- * date or place. Scan a shop barcode or a printed label to open the same popup;
+ * name, date or place. Scan a shop barcode or a printed label to open the same popup;
  * a barcode that isn't in stock opens an add form filled in from the product.
  * Add finds a food from the templates (or makes a new one).
  *
@@ -96,9 +96,21 @@ const byExpiry = (a, b) => (a.days_left == null) - (b.days_left == null) || (a.d
 /* One row per food *and* name: two dishes linked to the same template
  * ("Evie's Lentil Ragu" and "Lentil Bolognese") stay apart, so tapping one
  * can't take out the other. */
-const groupKey = (i) => `${i.template_id || ""}|${String(i.name || "").trim().toLowerCase().replace(/\s+/g, " ")}`;
+const groupKey = (i) => `${i.template_id || ""}|${normName(i.name)}`;
 const portionsOf = (i) => (Array.isArray(i.portions) && i.portions.length ? i.portions : [{ n: 1, status: "open" }]);
 const openPortions = (i) => portionsOf(i).filter((p) => p.status === "open").map((p) => p.n);
+const normName = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+/* What to change on an item to rename it. The contents follow when they only
+ * repeat the name. A cooked dish keeps "From <old name>" in its notes, which is
+ * how the meal plan still finds it as that recipe. */
+function renameChanges(it, from, to) {
+  const changes = { name: to };
+  if (it.contents && normName(it.contents) === normName(from)) changes.contents = to;
+  if (it.kind === "dish" && normName(from) !== normName(to) && !normName(it.notes).includes(`from ${normName(from)}`)) {
+    changes.notes = [`From ${from}`, it.notes || ""].filter(Boolean).join(" — ");
+  }
+  return changes;
+}
 const realEmoji = (e) => (e && e !== "🍽️" ? e : null);
 
 function makeDetector() {
@@ -190,6 +202,12 @@ const STYLE = `
   .dhead { display: flex; align-items: center; gap: 12px; }
   .dhead .info .nm { font-size: 18px; font-weight: 600; white-space: normal; }
   .dhead .amt { font-size: 14px; }
+  .dhead .info .nm.edit { display: flex; align-items: center; gap: 2px; }
+  .dhead .info .nm.edit > span { min-width: 0; overflow-wrap: anywhere; }
+  .ren { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 50%; display: inline-flex; align-items: center;
+    justify-content: center; color: var(--secondary-text-color); }
+  .ren ha-icon { --mdc-icon-size: 18px; }
+  .ren:hover { background: var(--secondary-background-color); }
   .close { flex: 0 0 auto; align-self: flex-start; width: 36px; height: 36px; border-radius: 50%; display: flex;
     align-items: center; justify-content: center; color: var(--secondary-text-color); }
   .close:hover { background: var(--secondary-background-color); }
@@ -424,10 +442,11 @@ class FridgeAssistantStockCard extends HTMLElement {
       if (e.key !== "Enter") return;
       if (e.target.id === "code") { e.preventDefault(); this._lookupTyped(); }
       else if (e.target.id === "total") { e.preventDefault(); e.target.blur(); }
+      else if (e.target.id === "rname") { e.preventDefault(); this._rename(); }
       else if (e.target.id === "tq") { e.preventDefault(); const b = this.shadowRoot.querySelector("#tlist .row"); if (b) b.click(); }
     });
     const dlg = root.getElementById("dlg");
-    dlg.addEventListener("close", () => { this._flushCount(); this._stopCamera(); this._dlg = null; dlg.innerHTML = ""; });
+    dlg.addEventListener("close", () => { this._flushCount(); this._stopCamera(); this._dlg = null; this._placeToast(); dlg.innerHTML = ""; });
     dlg.addEventListener("click", (e) => { if (e.target === dlg) this._closeDlg(); });   // backdrop
     this._renderAll();
   }
@@ -499,6 +518,8 @@ class FridgeAssistantStockCard extends HTMLElement {
       case "eat": if (d) { clearTimeout(this._countTimer); d.count = null; this._complete("eaten"); } break;
       case "toss": if (d) { d.sub = "toss"; this._renderDlg(); } break;
       case "dotoss": this._complete("tossed"); break;
+      case "rename": if (d) { this._flushCount(); d.sub = "rename"; d.newName = null; this._renderDlg(); this._focus("rname"); } break;
+      case "dorename": this._rename(); break;
       case "print": this._print(); break;
       case "doprint": this._printChosen(); break;
       case "pminus": case "pplus": this._portions(a === "pplus" ? 1 : -1); break;
@@ -720,16 +741,17 @@ class FridgeAssistantStockCard extends HTMLElement {
     const dlg = this.shadowRoot.getElementById("dlg");
     const d = this._dlg;
     if (!d) return;
-    const scroll = dlg.querySelector(".dbody");
-    const top = scroll ? scroll.scrollTop : 0;
+    // Only the body is redrawn: the toast can be sitting in the dialog too.
+    let body = dlg.querySelector(".dbody");
+    if (!body) { body = document.createElement("div"); body.className = "dbody"; dlg.prepend(body); }
+    const top = body.scrollTop;
     let html = "";
     if (d.mode === "item") html = this._itemHtml(d);
     else if (d.mode === "new") html = this._newHtml(d);
     else if (d.mode === "pick") html = this._pickHtml();
     else if (d.mode === "scan") html = this._scanHtml(d);
-    dlg.innerHTML = `<div class="dbody">${html}</div>`;
-    const body = dlg.querySelector(".dbody");
-    if (body && d.keepScroll) body.scrollTop = top;
+    body.innerHTML = html;
+    body.scrollTop = d.keepScroll ? top : 0;
     d.keepScroll = true;
     if (d.mode === "pick") this._renderPick();
     if (d.mode === "scan") this._renderScanExtras();
@@ -757,7 +779,8 @@ class FridgeAssistantStockCard extends HTMLElement {
       it.location !== this._config.location ? `In the ${LOC[it.location] ? LOC[it.location].label.toLowerCase() : it.location}` : "",
     ].filter(Boolean).join(" · ");
     const head = `<div class="dhead">${this._thumb(it.photo, look.emoji, look.aisle.color, true)}
-      <div class="info"><div class="nm">${esc(it.name)}</div>${amountLine ? `<div class="amt">${esc(amountLine)}</div>` : ""}</div>
+      <div class="info">${d.sub ? `<div class="nm">${esc(it.name)}</div>`
+        : `<div class="nm edit"><span>${esc(it.name)}</span><button class="ren" data-act="rename" aria-label="Rename" title="Rename" ${this._busy ? "disabled" : ""}><ha-icon icon="mdi:pencil-outline"></ha-icon></button></div>`}${amountLine ? `<div class="amt">${esc(amountLine)}</div>` : ""}</div>
       ${this._closeBtn()}</div>
       ${sib.length > 1 ? `<div class="pager"><button data-act="prev" aria-label="Previous"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
         <span>${idx + 1} of ${sib.length}${it.days_left != null ? ` · ${esc(daysText(it.days_left).toLowerCase())}` : ""}</span>
@@ -770,6 +793,18 @@ class FridgeAssistantStockCard extends HTMLElement {
         ${multi && open.length > 1 ? `<div class="hint">All ${open.length} open portions go.</div>` : ""}
         <div class="foot"><button class="btn soft" data-act="back">Back</button>
           <button class="btn danger" data-act="dotoss" ${busy}>Throw away</button></div>`;
+    }
+    if (d.sub === "rename") {
+      const hints = [
+        sib.length > 1 ? `Renames all ${sib.length} of these.` : "",
+        it.kind !== "dish" && !it.template_id ? "Keep the food's own name in it, so your meals can still find it." : "",
+      ].filter(Boolean);
+      return `${head}
+        <div class="field"><label for="rname">Name</label>
+          <input id="rname" value="${esc(d.newName != null ? d.newName : it.name)}" maxlength="120" autocomplete="off" enterkeyhint="done" ${busy}></div>
+        ${hints.map((h) => `<div class="hint">${esc(h)}</div>`).join("")}
+        <div class="foot"><button class="btn soft" data-act="back" ${busy}>Back</button>
+          <button class="btn primary" data-act="dorename" ${busy}>Save</button></div>`;
     }
     if (d.sub === "print") {
       return `${head}
@@ -957,6 +992,41 @@ class FridgeAssistantStockCard extends HTMLElement {
           onAction: () => this._ws("print_sticker", { item_id: it.id, portion: total }).then((r) => this._printMsg(r, "the label")),
         });
       }
+    });
+  }
+
+  /* A new name for this item and the others counted in the same row, so the
+   * row stays together. */
+  async _rename() {
+    const d = this._dlg;
+    const it = d && this._item(d.id);
+    const input = this.shadowRoot.getElementById("rname");
+    if (!it || !input || this._busy) return;
+    const to = input.value.trim().replace(/\s+/g, " ");
+    if (!to) { this._toast("Give it a name.", { bad: true }); input.focus(); return; }
+    if (to === it.name) { d.sub = null; this._renderDlg(); return; }
+    d.newName = to;   // kept in the box if saving fails
+    const from = it.name;
+    const edits = this._siblings(it).map((x) => {
+      const changes = renameChanges(x, x.name, to);
+      return { id: x.id, changes, before: Object.fromEntries(Object.keys(changes).map((k) => [k, x[k] ?? null])) };
+    });
+    const put = async (list, key) => {
+      for (const e of list) await this._ws("update_item", { item_id: e.id, changes: e[key] });
+    };
+    await this._run(async () => {
+      const done = [];
+      try {
+        for (const e of edits) { await put([e], "changes"); done.push(e); }
+      } catch (err) {
+        // All or nothing: a half-renamed row would split in two.
+        await put(done, "before").catch(() => {});
+        throw err;
+      }
+      d.sub = null;
+      this._toast(`${from} is now ${to}`, {
+        action: "Undo", onAction: () => put(edits, "before").catch((e) => this._toast(e.message || String(e), { bad: true })),
+      });
     });
   }
 
@@ -1281,9 +1351,24 @@ class FridgeAssistantStockCard extends HTMLElement {
 
   /* ---- toast --------------------------------------------------------------- */
 
+  /* Everything outside an open popup is inert, so the toast has to be inside it
+   * for its button (Undo, Print label) to work. */
+  _placeToast() {
+    const t = this.shadowRoot && this.shadowRoot.getElementById("toast");
+    if (!t) return;
+    const dlg = this.shadowRoot.getElementById("dlg");
+    const home = dlg.open ? dlg : this.shadowRoot;
+    if (t.parentNode === home) return;
+    let showing = false;
+    try { showing = t.matches(":popover-open"); } catch (e) { /* no popovers here */ }
+    home.appendChild(t);   // moving it hides it
+    if (showing) t.showPopover();
+  }
+
   _toast(text, opts = {}) {
     const t = this.shadowRoot && this.shadowRoot.getElementById("toast");
     if (!t) return;
+    this._placeToast();
     clearTimeout(this._toastTimer);
     t.className = `toast${opts.bad ? " bad" : ""}`;
     t.innerHTML = `<span>${esc(text)}</span>${opts.action ? `<button type="button">${esc(opts.action)}</button>` : ""}`;
@@ -1302,6 +1387,6 @@ if (!customElements.get("fridge-assistant-stock-card")) {
   window.customCards.push({
     type: "fridge-assistant-stock-card",
     name: "Fridge Assistant stock",
-    description: "What's in one place (pantry, fridge, …), by aisle — tap to eat, toss, print or move; scan or add.",
+    description: "What's in one place (pantry, fridge, …), by aisle — tap to eat, toss, print, rename or move; scan or add.",
   });
 }

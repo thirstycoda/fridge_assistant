@@ -273,6 +273,10 @@ title: Pantry      # optional
   Mealie plan that use it (when, and how much; "not needed" otherwise), its
   date and where to move it. The plan week starts on `week_start` (default
   `saturday`); meals marked made on `todo_entity` are left out.
+- **Rename** with the pencil next to the name (with Undo). Items counted in the
+  same row are renamed together. A cooked dish keeps "From <old name>" in its
+  notes, so the meal plan still finds it as that recipe. Labels already printed
+  still scan; print a new one to show the new name.
 - **Scan** (barcode icon) a shop barcode or one of your labels: something in stock opens its
   popup (the one that runs out first); a new product opens an add form filled
   in from the barcode. The number can be typed if the camera can't read it.

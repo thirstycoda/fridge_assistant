@@ -22,6 +22,12 @@ class TestFindDishes(unittest.TestCase):
         found = dishes.find_dishes([dish("a", "Sauce", notes="From Chickpea curry")], "Chickpea curry")
         self.assertEqual([d["id"] for d in found], ["a"])
 
+    def test_renamed_dish_still_matches_its_recipe(self):
+        # The stock card's Rename keeps the old name at the front of the notes.
+        found = dishes.find_dishes(
+            [dish("a", "Curry for Sunday", notes="From Chickpea curry — less chilli")], "Chickpea curry")
+        self.assertEqual([d["id"] for d in found], ["a"])
+
     def test_skips_other_kinds_places_and_empty(self):
         items = [
             dish("food", "Chickpea curry", kind="food"),

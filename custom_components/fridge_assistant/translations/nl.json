@@ -234,6 +234,36 @@
           "description": "Naam van het recept waar het gerecht naar heet (of \"from <recept>\" in de notities)."
         }
       }
+    },
+    "shopping_need": {
+      "name": "Nog te kopen",
+      "description": "Wat de boodschappenkaart onder Need en Added heeft voor een periode van het Mealie-weekmenu.",
+      "fields": {
+        "start_date": {
+          "name": "Van",
+          "description": "Eerste dag (voorbije dagen worden overgeslagen)."
+        },
+        "end_date": {
+          "name": "Tot en met",
+          "description": "Laatste dag."
+        },
+        "mealie_entry": {
+          "name": "Mealie",
+          "description": "Leeg = het eerste Mealie-account."
+        },
+        "todo_entity": {
+          "name": "Lijst geplande maaltijden",
+          "description": "Takenlijst met gemaakte maaltijden en de keuze vers/vriezer."
+        },
+        "unpack_todo": {
+          "name": "Uitpaklijst",
+          "description": "Takenlijst van de bezorging; na het opruimen vervallen eerdere Added-markeringen."
+        },
+        "ignore": {
+          "name": "Negeren",
+          "description": "Producten die nooit op de lijst komen."
+        }
+      }
     }
   }
 }

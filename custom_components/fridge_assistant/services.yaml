@@ -103,6 +103,36 @@ find_dish:
       selector:
         text:
 
+shopping_need:
+  fields:
+    start_date:
+      required: true
+      selector:
+        date:
+    end_date:
+      required: true
+      selector:
+        date:
+    mealie_entry:
+      selector:
+        config_entry:
+          integration: mealie
+    todo_entity:
+      example: todo.planned_meals
+      selector:
+        entity:
+          domain: todo
+    unpack_todo:
+      example: todo.ocado_delivery
+      selector:
+        entity:
+          domain: todo
+    ignore:
+      default: [water]
+      selector:
+        text:
+          multiple: true
+
 remove_expired:
 
 estimate:

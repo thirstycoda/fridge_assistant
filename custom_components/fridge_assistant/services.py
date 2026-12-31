@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,9 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.json import json_dumps
+from homeassistant.util import dt as dt_util
+from homeassistant.util.json import json_loads
 
 from .ai import AIEstimateError, async_estimate
 from .codes import split_portion_code
@@ -37,6 +41,7 @@ from .const import (
 )
 from .coordinator import FridgeRuntime, get_runtime
 from .dishes import find_dishes
+from .shopping import frozen_meals, last_unpacked, plan_lines, plan_records, split_need
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -88,6 +93,7 @@ SERVICE_EXPORT_LABEL = "export_label"
 SERVICE_RUN_CHECK = "run_check"
 SERVICE_CONSUME_INGREDIENTS = "consume_ingredients"
 SERVICE_FIND_DISH = "find_dish"
+SERVICE_SHOPPING_NEED = "shopping_need"
 
 _ALL_SERVICES = [
     SERVICE_ADD_ITEM,
@@ -103,6 +109,7 @@ _ALL_SERVICES = [
     SERVICE_RUN_CHECK,
     SERVICE_CONSUME_INGREDIENTS,
     SERVICE_FIND_DISH,
+    SERVICE_SHOPPING_NEED,
 ]
 
 _SAMPLE_ITEM = {
@@ -206,6 +213,17 @@ EAT_PORTION_SCHEMA = vol.Schema(
 ESTIMATE_SCHEMA = vol.Schema({vol.Required("name"): cv.string})
 
 FIND_DISH_SCHEMA = vol.Schema({vol.Required("recipe"): cv.string})
+
+SHOPPING_NEED_SCHEMA = vol.Schema(
+    {
+        vol.Required("start_date"): cv.date,
+        vol.Required("end_date"): cv.date,
+        vol.Optional("mealie_entry"): cv.string,
+        vol.Optional("todo_entity"): cv.entity_id,
+        vol.Optional("unpack_todo"): cv.entity_id,
+        vol.Optional("ignore", default=["water"]): vol.All(cv.ensure_list, [cv.string]),
+    }
+)
 
 
 PRINT_STICKER_SCHEMA = vol.Schema(
@@ -428,6 +446,71 @@ def async_setup_services(hass: HomeAssistant) -> None:
                      item.get("code"), path, size)
         return {"path": path, "bytes": size, "code": item.get("code")}
 
+    async def handle_shopping_need(call: ServiceCall) -> ServiceResponse:
+        """The shopping list card's Need and Added for a range of the plan."""
+        runtime = _get_runtime(hass)
+
+        async def ask(domain: str, service: str, data: dict[str, Any]) -> Any:
+            res = await hass.services.async_call(
+                domain, service, data, blocking=True,
+                context=call.context, return_response=True,
+            )
+            # Plain JSON (dates as text), as the card gets it.
+            return json_loads(json_dumps(res))
+
+        async def todo_items(entity_id: str | None) -> list[dict[str, Any]]:
+            if not entity_id:
+                return []
+            res = await ask("todo", "get_items", {
+                "entity_id": entity_id, "status": ["needs_action", "completed"],
+            })
+            return res[entity_id]["items"]
+
+        entry_id = call.data.get("mealie_entry")
+        if not entry_id:
+            loaded = hass.config_entries.async_loaded_entries("mealie")
+            if not loaded:
+                raise HomeAssistantError("The Mealie integration isn't set up")
+            entry_id = loaded[0].entry_id
+
+        now = dt_util.now()
+        today = now.date()
+        start = max(call.data["start_date"], today)
+        end = call.data["end_date"]
+        if end < start:
+            raise HomeAssistantError("end_date is before start_date or already past")
+        plan: list[dict[str, Any]] = []
+        # Meals still to come before the range get first claim on stock.
+        ranges = [(start, end)]
+        if start > today:
+            ranges.insert(0, (today, start - timedelta(days=1)))
+        for first, last in ranges:
+            res = await ask("mealie", "get_mealplan", {
+                "config_entry_id": entry_id,
+                "start_date": first.isoformat(), "end_date": last.isoformat(),
+            })
+            plan += res["mealplan"]
+
+        records = plan_records(await todo_items(call.data.get("todo_entity")))
+        frozen = frozen_meals(plan, records, list(runtime.store.items.values()), today.isoformat())
+        recipes: dict[str, dict[str, Any]] = {}
+        for meal in plan:
+            key = str(meal["mealplan_id"])
+            if not meal.get("recipe") or key in frozen or (records.get(key) or {}).get("done"):
+                continue
+            slug = meal["recipe"]["slug"]
+            if slug not in recipes:
+                res = await ask("mealie", "get_recipe", {"config_entry_id": entry_id, "recipe_id": slug})
+                recipes[slug] = res["recipe"]
+
+        lines = plan_lines(plan, recipes, records, frozen, start.isoformat(),
+                           {food.lower() for food in call.data["ignore"]})
+        delivered = last_unpacked(await todo_items(call.data.get("unpack_todo")))
+        return {
+            "start_date": start.isoformat(), "end_date": end.isoformat(),
+            **split_need(runtime.store.stock_check(lines), runtime.store.shopping_marks_now(), delivered),
+        }
+
     async def handle_run_check(call: ServiceCall) -> None:
         runtime = _get_runtime(hass)
         await runtime.async_run_expiry_check()
@@ -459,6 +542,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(
         DOMAIN, SERVICE_FIND_DISH, handle_find_dish,
         schema=FIND_DISH_SCHEMA, supports_response=SupportsResponse.ONLY,
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SHOPPING_NEED, handle_shopping_need,
+        schema=SHOPPING_NEED_SCHEMA, supports_response=SupportsResponse.ONLY,
     )
     hass.services.async_register(
         DOMAIN, SERVICE_REMOVE_EXPIRED, handle_remove_expired,

@@ -399,6 +399,19 @@ Nov for delivery Fri 13 Nov shows on the week from Sat 14 Nov.
 `fridge_assistant/stock_check` (websocket) does the sums for any list of
 recipe lines.
 
+Automations can ask for the same **Need** and **Added** with
+`fridge_assistant.shopping_need`, e.g. to warn before an order closes:
+
+```yaml
+action: fridge_assistant.shopping_need
+data:
+  start_date: "2026-11-14"
+  end_date: "2026-11-20"
+  todo_entity: todo.planned_meals    # optional
+  unpack_todo: todo.ocado_delivery   # optional
+response_variable: shop   # shop.need / shop.added: [{name, amount, meals}]
+```
+
 ## Use it up card
 
 For planning: what in Fridge Assistant should be used soon (going off within

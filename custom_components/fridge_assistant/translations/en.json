@@ -234,6 +234,36 @@
           "description": "Recipe name the dish is named after (or \"from <recipe>\" in its notes)."
         }
       }
+    },
+    "shopping_need": {
+      "name": "Shopping needed",
+      "description": "What the shopping list card has under Need and Added for a range of the Mealie meal plan.",
+      "fields": {
+        "start_date": {
+          "name": "From",
+          "description": "First day to shop for (days already gone are skipped)."
+        },
+        "end_date": {
+          "name": "To",
+          "description": "Last day to shop for."
+        },
+        "mealie_entry": {
+          "name": "Mealie",
+          "description": "Empty = the first Mealie account."
+        },
+        "todo_entity": {
+          "name": "Planned meals list",
+          "description": "To-do list where made meals and fresh/freezer choices are kept."
+        },
+        "unpack_todo": {
+          "name": "Unpack list",
+          "description": "To-do list of the delivery; once it is put away, earlier Added marks lapse."
+        },
+        "ignore": {
+          "name": "Ignore",
+          "description": "Foods never listed."
+        }
+      }
     }
   }
 }

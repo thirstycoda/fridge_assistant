@@ -815,7 +815,7 @@ async def ws_stock_check(hass, connection, msg) -> None:
     {
         vol.Required("type"): f"{DOMAIN}/set_shopping_mark",
         vol.Required("key"): str,
-        vol.Required("state"): vol.Any(None, vol.In(["added", "have"])),
+        vol.Required("state"): vol.Any(None, vol.In(["added", "have", "skip"])),
         vol.Optional("sticky", default=False): bool,
     }
 )

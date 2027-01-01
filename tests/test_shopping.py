@@ -89,6 +89,14 @@ class TestNeed(unittest.TestCase):
         out = shopping.split_need(groups, marks, datetime(2027, 1, 6, tzinfo=timezone.utc))
         self.assertEqual((len(out["need"]), len(out["added"])), (1, 0))
 
+    def test_skipped_is_not_needed_until_the_next_shop(self):
+        marks = {"t:x": {"state": "skip", "at": "2027-01-05T10:00:00+00:00"}}
+        groups = [group(short=1, have=1)]
+        out = shopping.split_need(groups, marks, None)
+        self.assertEqual((out["need"], out["added"]), ([], []))
+        out = shopping.split_need(groups, marks, datetime(2027, 1, 6, tzinfo=timezone.utc))
+        self.assertEqual(len(out["need"]), 1)
+
     def test_records_prefer_done(self):
         lines = [{"description": json.dumps({"mealplan_id": 1, **x})} for x in ({}, {"done": {"at": "x"}}, {})]
         self.assertTrue(shopping.plan_records([*lines, {"description": "x"}])["1"]["done"])

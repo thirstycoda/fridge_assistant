@@ -370,7 +370,9 @@ paprika, whose teaspoons then count as about 2.5 g each. When some is already
 in stock, **Have** asks for the total instead (starting from what's recorded)
 and sets the stock to it, as **Still there** does, rather than adding another
 pack. On something in Have,
-**Need** takes it back out (it was eaten after all). The list follows stock
+**Need** takes it back out (it was eaten after all). On something in Need,
+**Skip** crosses it out for this shop (**Put back** undoes it): it stays in its
+place but isn't counted, and lapses like an "Added" mark. The list follows stock
 changes as they happen, and past days drop off after midnight. "Added"
 marks are shared and lapse after a week.
 

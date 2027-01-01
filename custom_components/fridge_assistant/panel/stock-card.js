@@ -13,10 +13,12 @@
  */
 
 const VER = new URL(import.meta.url).search;
-const { AISLES, aisleOf, foodEmoji } = await import(new URL(`./lib/food-look.js${VER}`, import.meta.url));
+const { STOCK_GROUPS, aisleOf, stockGroupOf, foodEmoji } = await import(new URL(`./lib/food-look.js${VER}`, import.meta.url));
 const { fmtAmount, esc } = await import(new URL(`./lib/format.js${VER}`, import.meta.url));
 
 const WS = "fridge_assistant";
+/* Where cooked meals are kept: the add form asks if it is one. */
+const LEFTOVER_PLACES = ["freezer", "fridge"];
 const LOCATIONS = [
   { key: "cupboard", label: "Cupboard", in: "in the cupboard", icon: "mdi:cupboard-outline" },
   { key: "fridge", label: "Fridge", in: "in the fridge", icon: "mdi:fridge-outline" },
@@ -267,6 +269,8 @@ const STYLE = `
   .field { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
   .field label { font-size: 13px; color: var(--secondary-text-color); }
   .inrow { display: flex; gap: 8px; }
+  .tick { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 10px; cursor: pointer; }
+  .tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary-color); }
   .inrow input { flex: 1 1 auto; }
   .big-in { font-size: 22px; text-align: center; }
   .hint { font-size: 13px; color: var(--secondary-text-color); margin-top: 6px; }
@@ -390,7 +394,7 @@ class FridgeAssistantStockCard extends HTMLElement {
       const first = items[0];
       const tpl = this._tpl(first.template_id);
       const name = first.name || (tpl && tpl.name) || "?";
-      const aisle = aisleOf({ category: first.category || (tpl && tpl.category), name });
+      const aisle = stockGroupOf({ category: first.category || (tpl && tpl.category), name, kind: first.kind, location: first.location });
       const units = new Set(items.map((i) => (i.amount == null ? null : i.amount_unit || "each")));
       const openN = items.reduce((s, i) => s + openPortions(i).length, 0);
       const amount = units.size === 1 && !units.has(null)
@@ -408,7 +412,7 @@ class FridgeAssistantStockCard extends HTMLElement {
   _look(item) {
     const tpl = this._tpl(item.template_id);
     const name = item.name || (tpl && tpl.name) || "";
-    const aisle = aisleOf({ category: item.category || (tpl && tpl.category), name });
+    const aisle = stockGroupOf({ category: item.category || (tpl && tpl.category), name, kind: item.kind, location: item.location });
     return { aisle, emoji: realEmoji(item.emoji) || realEmoji(tpl && tpl.emoji) || foodEmoji(name) || aisle.emoji };
   }
 
@@ -482,7 +486,7 @@ class FridgeAssistantStockCard extends HTMLElement {
         : `Nothing ${esc(LOC[this._config.location].in)} yet. Scan or add something.`}</div>`;
       return;
     }
-    box.innerHTML = AISLES.map((a) => {
+    box.innerHTML = STOCK_GROUPS.map((a) => {
       const these = groups.filter((g) => g.aisle === a).sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: "base" }));
       if (!these.length) return "";
       return `<section class="aisle"><div class="aisle-h" style="--tint:${a.color}"><span>${a.emoji}</span>${esc(a.name)}</div>
@@ -1060,6 +1064,7 @@ class FridgeAssistantStockCard extends HTMLElement {
     const n = {
       name: seed.name || "", template_id: seed.template_id || null, barcode: seed.barcode || null,
       photo: seed.photo || "", emoji: seed.emoji || "", amount: "", unit: "each", units: ANY_UNITS, expiry: "", suggested: "",
+      created: !!seed.created, meal: false,
     };
     let tpl = this._tpl(n.template_id);
     if (n.name) {
@@ -1070,6 +1075,7 @@ class FridgeAssistantStockCard extends HTMLElement {
       } catch (e) { /* no suggestion */ }
     }
     if (tpl) {
+      n.meal = tpl.kind === "dish";
       n.units = amountUnits(tpl);
       n.emoji = n.emoji || realEmoji(tpl.emoji) || "";
     }
@@ -1096,6 +1102,7 @@ class FridgeAssistantStockCard extends HTMLElement {
         <select id="nunit" aria-label="Unit">${n.units.map((u) => `<option${u === n.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
       </div></div>
       <div class="field"><label for="nexp">Best before</label><input id="nexp" type="date" value="${esc(n.expiry)}"></div>
+      ${LEFTOVER_PLACES.includes(this._config.location) ? `<label class="tick"><input id="nmeal" type="checkbox"${n.meal ? " checked" : ""}> Home-cooked meal</label>` : ""}
       <div class="foot"><button class="btn soft" data-act="close">Cancel</button>
         <button class="btn primary" data-act="doadd" ${this._busy ? "disabled" : ""}>Add</button></div>`;
   }
@@ -1113,11 +1120,17 @@ class FridgeAssistantStockCard extends HTMLElement {
     const item = { name, contents: name, location: this._config.location };
     // A renamed item is matched to a food again by the server.
     if (n.template_id && name === n.name) item.template_id = n.template_id;
+    const tick = $("nmeal");
+    if (tick) { n.meal = tick.checked; item.kind = n.meal ? "dish" : "ingredient"; }
     if (n.barcode) item.barcode = n.barcode;
     if (n.photo) item.photo = n.photo;
     if ($("namt").value !== "" && amount > 0) { const b = toBase(amount, unit); item.amount = b.amount; item.amount_unit = b.unit; }
     if (expiry && expiry !== n.suggested) { item.expiry_date = expiry; item.expiry_source = "manual"; }
     await this._run(async () => {
+      // A food made just now: remember it's a meal, so the next batch is too.
+      if (n.created && n.meal && item.template_id) {
+        await this._ws("add_template", { template: { id: item.template_id, name, kind: "dish", category: "dinner" } });
+      }
       const res = await this._ws("add_item", { item });
       const added = res && res.item;
       this._closeDlg();
@@ -1176,7 +1189,7 @@ class FridgeAssistantStockCard extends HTMLElement {
     if (!name) return;
     const pretty = name.charAt(0).toUpperCase() + name.slice(1);
     const tpl = await this._run(async () => (await this._ws("add_template", { template: { name: pretty } })).template);
-    if (tpl) this._openNew({ name: tpl.name, template_id: tpl.id });
+    if (tpl) this._openNew({ name: tpl.name, template_id: tpl.id, created: true });
   }
 
   /* ---- scanning ------------------------------------------------------------ */

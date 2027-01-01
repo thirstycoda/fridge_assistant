@@ -14,6 +14,8 @@ import math
 import re
 from typing import Any
 
+from .dishes import servings
+
 _FRACTIONS = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125}
 _AMOUNT_UNITS = (
     "kg", "g", "grams?", "ml", "l", "litres?", "tsp", "teaspoons?", "tbsp", "tablespoons?", "cups?",
@@ -89,13 +91,6 @@ def _norm(text: Any) -> str:
     return " ".join(str(text or "").strip().lower().split())
 
 
-def _open_portions(item: dict[str, Any]) -> int:
-    portions = item.get("portions")
-    if not isinstance(portions, list) or not portions:
-        return 1
-    return sum(1 for p in portions if p.get("status") == "open")
-
-
 def frozen_meals(entries: list[dict[str, Any]], records: dict[str, dict[str, Any]],
                  items: list[dict[str, Any]], today: str) -> set[str]:
     """Ids of planned recipes that come from a cooked dish, not cooked fresh.
@@ -104,10 +99,10 @@ def frozen_meals(entries: list[dict[str, Any]], records: dict[str, dict[str, Any
     undecided ones, in date order each time. Meals before ``today`` don't
     hold on to a portion."""
     dishes = sorted(
-        (i for i in items if i.get("kind") == "dish" and i.get("location") in ("freezer", "fridge")),
+        (i for i in items if i.get("location") in ("freezer", "fridge")),
         key=lambda i: (str(i.get("expiry_date") or "9999"), str(i.get("added_date") or "")),
     )
-    left = [_open_portions(d) for d in dishes]
+    left = [servings(d) for d in dishes]
     meals = sorted(
         (e for e in entries if e.get("recipe")),
         key=lambda e: (str(e.get("mealplan_date")), _TYPE_ORDER.get(e.get("entry_type"), 3)),

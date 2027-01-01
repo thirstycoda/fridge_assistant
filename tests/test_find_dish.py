@@ -28,9 +28,8 @@ class TestFindDishes(unittest.TestCase):
             [dish("a", "Curry for Sunday", notes="From Chickpea curry — less chilli")], "Chickpea curry")
         self.assertEqual([d["id"] for d in found], ["a"])
 
-    def test_skips_other_kinds_places_and_empty(self):
+    def test_skips_other_places_and_empty(self):
         items = [
-            dish("food", "Chickpea curry", kind="food"),
             dish("cupboard", "Chickpea curry", location="cupboard"),
             dish("gone", "Chickpea curry", portions=[{"n": 1, "status": "eaten"}]),
             dish("other", "Dal"),
@@ -46,6 +45,17 @@ class TestFindDishes(unittest.TestCase):
         found = dishes.find_dishes(items, "Dal")
         self.assertEqual([d["id"] for d in found], ["soon", "late"])
         self.assertEqual(found[0]["open_portions"], 2)
+
+    def test_ingredients_match_too(self):
+        found = dishes.find_dishes([dish("a", "Chickpea curry", kind="ingredient")], "Chickpea curry")
+        self.assertEqual([d["id"] for d in found], ["a"])
+
+    def test_pieces_in_one_box_are_servings(self):
+        box = {**dish("a", "Muffins"), "amount": 10.0, "amount_unit": "each"}
+        self.assertEqual(dishes.find_dishes([box], "Muffins")[0]["open_portions"], 10)
+        self.assertTrue(dishes.counted_in_pieces(box))
+        self.assertFalse(dishes.counted_in_pieces({**box, "amount": 1.0}))
+        self.assertFalse(dishes.counted_in_pieces({**box, "amount": 500.0, "amount_unit": "g"}))
 
     def test_blank_recipe(self):
         self.assertEqual(dishes.find_dishes([dish("a", "")], "  "), [])

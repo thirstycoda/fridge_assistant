@@ -145,16 +145,25 @@ export function planRecords(todoItems) {
 
 const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 
-/* A cooked dish in the freezer or fridge that is this recipe: named like it,
+/* Something in the freezer or fridge that is this recipe (filed as a dish or
+ * an ingredient, either will do): named like it,
  * or labelled "From <recipe>" (when only part of it went in, e.g. the sauce). */
 export function isDishOf(recipe, item) {
-  if (!recipe || !item || item.kind !== "dish" || !["freezer", "fridge"].includes(item.location)) return false;
+  if (!recipe || !item || !["freezer", "fridge"].includes(item.location)) return false;
   const name = norm(recipe.name);
   return !!name && (norm(item.name) === name || norm(item.notes).includes(`from ${name}`));
 }
 
 export const openPortions = (item) => (Array.isArray(item.portions) && item.portions.length ? item.portions : [{ n: 1, status: "open" }])
   .filter((p) => p.status === "open").map((p) => p.n);
+
+/* One entry per meal it's good for: its open portions, or each whole piece of
+ * a single box counted in pieces (10 muffins). */
+const servings = (item) => {
+  const open = openPortions(item);
+  const pieces = item.amount_unit === "each" ? Math.floor(Number(item.amount) || 0) : 0;
+  return open.length && (item.portions || []).length <= 1 && pieces > 1 ? Array(pieces).fill(open[0]) : open;
+};
 
 const TYPE_ORDER = { breakfast: 0, lunch: 1, dinner: 2 };
 
@@ -164,10 +173,10 @@ const TYPE_ORDER = { breakfast: 0, lunch: 1, dinner: 2 };
  * missing (from the freezer, but no dish of it in stock), done}. Meals
  * before `todayIso` don't hold on to a portion. */
 export function mealSources(entries, records, items, todayIso) {
-  const dishes = (items || []).filter((i) => i.kind === "dish" && ["freezer", "fridge"].includes(i.location))
+  const dishes = (items || []).filter((i) => ["freezer", "fridge"].includes(i.location))
     .sort((a, b) => String(a.expiry_date || "9999").localeCompare(String(b.expiry_date || "9999"))
       || String(a.added_date || "").localeCompare(String(b.added_date || "")));
-  const left = new Map(dishes.map((d) => [d.id, openPortions(d)]));
+  const left = new Map(dishes.map((d) => [d.id, servings(d)]));
   const out = new Map();
   const meals = (entries || []).filter((e) => e.recipe).slice().sort((a, b) =>
     String(a.mealplan_date).localeCompare(String(b.mealplan_date))

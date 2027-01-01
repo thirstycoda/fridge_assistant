@@ -38,7 +38,7 @@
 
 const {
   parseAmount, noteItems, pad, isoDate, addDays, mealieEntryId, fetchPlanRange, WEEKDAYS, shoppingWeek, recipeLines,
-  planRecords, mealSources, setMealSource, watchStock, addFreezerDish,
+  planRecords, mealSources, setMealSource, watchStock, addFreezerDish, isEvieRecipe,
 } = await import(new URL(`./lib/plan.js${new URL(import.meta.url).search}`, import.meta.url));
 
 const MAX_PORTIONS = 12;
@@ -453,6 +453,7 @@ class FridgeAssistantMealPlanCard extends HTMLElement {
         item: {
           name: what, contents: what, kind: "dish", location: where,
           portions: opts.portions,
+          ...(isEvieRecipe(r) ? { category: "evie" } : {}),
           photo: this._imageUrl(r) || null,
           notes: [what !== r.name ? `From ${r.name}` : "", this._config.label_notes || ""].filter(Boolean).join(" — ") || null,
         },

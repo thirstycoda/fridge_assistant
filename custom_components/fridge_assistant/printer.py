@@ -142,7 +142,8 @@ def build_label_context(
     return {
         "lang": lang,
         "location_label": get_location_label(location, lang),
-        "kind_label": get_kind_label(kind, lang),
+        # "Evie" on her food, which may share a name with the family's.
+        "kind_label": "Evie" if item.get("category") == "evie" else get_kind_label(kind, lang),
         "today": dt_util.now().date(),
         # Portion stickers get a sub-code (AB12-3) + "PORTIE n/N" heading;
         # single-portion items render exactly like before. Stored items carry

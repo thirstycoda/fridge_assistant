@@ -256,9 +256,10 @@ the summary (`2 × Product`) is used. Live scanning needs HTTPS.
 ## Stock card
 
 What's in one place — the pantry by default — grouped by supermarket aisle
-like the shopping list, with home-cooked **Meals** and **Evie**'s food (named
-"Evie…") first. Tick **Home-cooked meal** when adding to the fridge or freezer
-to file it under Meals. One row per food (with a count when there's more than
+like the shopping list, with home-cooked **Meals** and **Evie**'s food first. Tick
+**Home-cooked meal** or **Evie's food** when adding to the fridge or freezer to
+file it there. Evie's food is only used for recipes tagged Evie in Mealie, and
+its labels say "Evie". One row per food (with a count when there's more than
 one), showing how much is left and how long it keeps, plus a search box.
 
 ```yaml

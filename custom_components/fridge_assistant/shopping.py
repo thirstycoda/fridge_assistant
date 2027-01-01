@@ -14,7 +14,7 @@ import math
 import re
 from typing import Any
 
-from .dishes import servings
+from .dishes import is_evie_recipe, servings, suits
 
 _FRACTIONS = {"½": 0.5, "¼": 0.25, "¾": 0.75, "⅓": 1 / 3, "⅔": 2 / 3, "⅛": 0.125}
 _AMOUNT_UNITS = (
@@ -116,7 +116,8 @@ def frozen_meals(entries: list[dict[str, Any]], records: dict[str, dict[str, Any
             if info.get("done") or choice == "fresh" or (choice == "freezer") != picked:
                 continue
             name = _norm(entry["recipe"].get("name"))
-            at = next((n for n, d in enumerate(dishes) if left[n] and name
+            hers = is_evie_recipe(entry["recipe"])
+            at = next((n for n, d in enumerate(dishes) if left[n] and name and suits(d, hers)
                        and (_norm(d.get("name")) == name or f"from {name}" in _norm(d.get("notes")))), None)
             if at is None and not picked:
                 continue

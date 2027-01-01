@@ -83,8 +83,11 @@ CATEGORIES: Final = {
     "drinks": {"label": "Dranken", "emoji": "🥤", "icon": "mdi:cup"},
     "eggs": {"label": "Eieren", "emoji": "🥚", "icon": "mdi:egg"},
     "leftovers": {"label": "Restjes", "emoji": "🥡", "icon": "mdi:food-takeout-box"},
+    "evie": {"label": "Evie", "emoji": "👶", "icon": "mdi:baby-face-outline"},
     "other": {"label": "Overig", "emoji": "🍽️", "icon": "mdi:food-variant"},
 }
+# Food made for Evie: its own group on the stock tabs, and only ever used for
+# recipes tagged Evie in Mealie.
 DEFAULT_CATEGORY: Final = "other"
 DEFAULT_EMOJI: Final = "🍽️"
 DEFAULT_ICON: Final = "mdi:food-variant"
@@ -127,6 +130,7 @@ CATEGORY_KIND: Final = {
     "dinner": KIND_DISH,
     "snack": KIND_DISH,
     "leftovers": KIND_DISH,
+    "evie": KIND_DISH,
 }
 DEFAULT_KIND: Final = KIND_INGREDIENT
 

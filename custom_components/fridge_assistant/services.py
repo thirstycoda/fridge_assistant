@@ -212,7 +212,9 @@ EAT_PORTION_SCHEMA = vol.Schema(
 
 ESTIMATE_SCHEMA = vol.Schema({vol.Required("name"): cv.string})
 
-FIND_DISH_SCHEMA = vol.Schema({vol.Required("recipe"): cv.string})
+FIND_DISH_SCHEMA = vol.Schema(
+    {vol.Required("recipe"): cv.string, vol.Optional("evie", default=True): cv.boolean}
+)
 
 SHOPPING_NEED_SCHEMA = vol.Schema(
     {
@@ -333,7 +335,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_find_dish(call: ServiceCall) -> ServiceResponse:
         runtime = _get_runtime(hass)
-        dishes = find_dishes(list(runtime.store.items.values()), call.data["recipe"])
+        dishes = find_dishes(list(runtime.store.items.values()), call.data["recipe"],
+                             call.data["evie"])
         return {"dishes": dishes, "count": len(dishes)}
 
     async def handle_remove_expired(call: ServiceCall) -> ServiceResponse:

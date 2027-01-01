@@ -102,6 +102,10 @@ find_dish:
       example: Chickpea curry
       selector:
         text:
+    evie:
+      default: true
+      selector:
+        boolean:
 
 shopping_need:
   fields:

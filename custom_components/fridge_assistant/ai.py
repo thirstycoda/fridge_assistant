@@ -114,7 +114,7 @@ _USER_TEMPLATE = (
 
 def _user_prompt(hass: HomeAssistant, name: str) -> str:
     lang = resolve_language(hass)
-    return _USER_TEMPLATE.format(name=name, categories=", ".join(CATEGORIES), lang=lang)
+    return _USER_TEMPLATE.format(name=name, categories=", ".join(c for c in CATEGORIES if c != "evie"), lang=lang)
 
 
 class AIEstimateError(Exception):

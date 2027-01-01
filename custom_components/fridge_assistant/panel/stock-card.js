@@ -540,6 +540,10 @@ class FridgeAssistantStockCard extends HTMLElement {
 
   _onChange(e) {
     const t = e.target;
+    // One or the other: Evie's food has its own group.
+    if ((t.id === "nmeal" || t.id === "nevie") && t.checked) {
+      this.shadowRoot.getElementById(t.id === "nmeal" ? "nevie" : "nmeal").checked = false;
+    }
     if (t.id === "exp" && this._dlg && this._dlg.mode === "item") this._setExpiry(t.value);
     if (t.id === "total" && this._dlg && this._dlg.mode === "item") this._setTotal();
     if (t.id === "totalunit" && this._dlg && this._dlg.mode === "item") {

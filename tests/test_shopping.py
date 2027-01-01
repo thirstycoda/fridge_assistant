@@ -50,6 +50,11 @@ class TestFrozen(unittest.TestCase):
         self.assertEqual(shopping.frozen_meals(plan, records, [dish("Dal")], "2027-01-01"), {"2", "3"})
         self.assertEqual(shopping.frozen_meals(plan[:1], {"1": {"source": "fresh"}}, [dish("Dal")], "2027-01-01"), set())
 
+    def test_ingredient_kind_and_pieces(self):
+        plan = [meal(1, "2027-01-02", "Dal"), meal(2, "2027-01-04", "Dal"), meal(3, "2027-01-05", "Dal")]
+        box = {**dish("Dal"), "kind": "ingredient", "amount": 2.0, "amount_unit": "each"}
+        self.assertEqual(shopping.frozen_meals(plan, {}, [box], "2027-01-01"), {"1", "2"})
+
 
 class TestLines(unittest.TestCase):
     def test_reserved_done_and_ignored(self):

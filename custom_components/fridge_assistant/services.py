@@ -40,7 +40,7 @@ from .const import (
     shared_text,
 )
 from .coordinator import FridgeRuntime, get_runtime
-from .dishes import find_dishes
+from .dishes import counted_in_pieces, find_dishes
 from .shopping import frozen_meals, last_unpacked, plan_lines, plan_records, split_need
 
 _LOGGER = logging.getLogger(__name__)
@@ -312,6 +312,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     shared_text(hass, "item_not_found", id=call.data.get("code"))
                 )
             item_id = item["id"]
+        item = runtime.store.items.get(item_id)
+        if portion is None and item and counted_in_pieces(item):
+            # One box of several pieces (10 muffins): take one, not the box.
+            updated = runtime.store.update_item(
+                item_id, {"amount": float(item["amount"]) - 1}
+            )
+            await runtime.async_changed()
+            return {"event": None, "portion": None, "remaining": updated["amount"],
+                    "completed": False, "item": updated}
         by, by_name = await runtime.async_user_attrs(call.context.user_id)
         result = await runtime.async_consume_portion(
             item_id, portion=portion, action=call.data["action"], by=by, by_name=by_name

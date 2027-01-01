@@ -88,3 +88,16 @@ export function aisleOf(g) {
   return (hit && AISLE_BY_KEY.get(hit[1])) || AISLE_BY_KEY.get("other");
 }
 
+/* The stock tabs put home-cooked food first, so leftovers show at a glance:
+ * meals, then Evie's food, then the aisles. */
+const MEALS = { key: "meals", name: "Meals", emoji: "🍲", color: "#ba68c8" };
+const EVIE = { key: "evie", name: "Evie", emoji: "👶", color: "#f8bbd0" };
+export const STOCK_GROUPS = [MEALS, EVIE, ...AISLES];
+
+/* The stock tab group for an item: ``{name, category, kind, location}``.
+ * Dishes only count as meals where leftovers are kept, and not snacks. */
+export function stockGroupOf(g) {
+  if (/^evie\b/i.test(String(g.name || "").trim())) return EVIE;
+  if (g.kind === "dish" && g.category !== "snack" && ["freezer", "fridge"].includes(g.location)) return MEALS;
+  return aisleOf(g);
+}

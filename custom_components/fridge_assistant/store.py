@@ -1534,7 +1534,8 @@ class FridgeStore:
         return dict(keep)
 
     def set_shopping_mark(self, key: str, state: str | None, sticky: bool = False) -> dict[str, Any] | None:
-        """Mark a shopping list entry as ``added`` or ``have``; ``None`` clears it."""
+        """Mark a shopping list entry as ``added``, ``have`` or ``skip`` (not
+        buying it this time); ``None`` clears it."""
         if not state:
             self.shopping_marks.pop(key, None)
             return None

@@ -206,8 +206,8 @@ def _when(value: Any) -> datetime | None:
 
 def split_need(groups: list[dict[str, Any]], marks: dict[str, dict[str, Any]],
                delivered: datetime | None) -> dict[str, list[dict[str, Any]]]:
-    """Stock-checked groups as the card's Need and Added sections. An "added"
-    mark from before the last delivery was put away has lapsed."""
+    """Stock-checked groups as the card's Need and Added sections, leaving out
+    skipped ones. A mark from before the last delivery was put away has lapsed."""
     out: dict[str, list[dict[str, Any]]] = {"need": [], "added": []}
     for group in groups:
         text = missing_text(group)
@@ -215,8 +215,10 @@ def split_need(groups: list[dict[str, Any]], marks: dict[str, dict[str, Any]],
             continue
         mark = marks.get(group["key"]) or {}
         at = _when(mark.get("at"))
-        added = mark.get("state") == "added" and not (delivered and at and at < delivered)
-        out["added" if added else "need"].append({
+        state = None if delivered and at and at < delivered else mark.get("state")
+        if state == "skip":
+            continue
+        out["added" if state == "added" else "need"].append({
             "name": group["name"], "amount": text,
             "meals": list(dict.fromkeys(s["source"] for s in group["sources"] if s.get("source"))),
         })

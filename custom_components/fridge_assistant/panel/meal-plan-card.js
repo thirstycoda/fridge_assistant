@@ -1215,11 +1215,11 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     } catch (e) { return 0; }
   }
 
-  /* The basket mark still in force: "Added" from before the last delivery
-   * lapses (it's arrived). */
+  /* The mark still in force ("added" or "skip"): one from before the last
+   * delivery lapses (it's arrived; this is the next shop). */
   _markFor(key) {
     const m = this._marks[key];
-    if (!m || m.state !== "added") return null;
+    if (!m || !["added", "skip"].includes(m.state)) return null;
     if (this._delivered && Date.parse(m.at) < this._delivered) return null;
     return m;
   }
@@ -1254,7 +1254,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
         missing = parts.join(" + ");
         if (g.have > 0 || odd) got = stockText;
       }
-      if (missing) (mark ? added : need).push({ g, text: missing });
+      if (missing) (mark && mark.state === "added" ? added : need).push({ g, text: missing, skip: !!mark && mark.state === "skip" });
       if (got) have.push({ g, text: got });
     }
     return { need, have, added };
@@ -1319,6 +1319,8 @@ class FridgeAssistantShoppingCard extends HTMLElement {
         .line .a { color: var(--secondary-text-color); font-size: 14px; text-align: right; max-width: 45%; overflow-wrap: anywhere;
           font-variant-numeric: tabular-nums; }
         .sec.added .line .n { color: var(--secondary-text-color); text-decoration: line-through; }
+        .row.skip .line .n, .row.skip .line .a { color: var(--secondary-text-color); text-decoration: line-through; }
+        .row.skip .th { opacity: .45; }
         .sec.added .th, .sec.have .th { opacity: .75; }
         .progress { margin-top: 12px; }
         .countdown { margin-top: 10px; padding: 12px 14px; border-radius: 14px;
@@ -1494,6 +1496,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       const rowId = `${btn.dataset.sec}|${group.key}`;
       if (btn.dataset.act === "toggle") { this._open = this._open === rowId ? null : rowId; this._form = null; this._render(); }
       else if (btn.dataset.act === "added") this._mark(group, "added");
+      else if (btn.dataset.act === "skip") this._mark(group, "skip");
       else if (btn.dataset.act === "undo") this._mark(group, null);
       else if (["have", "need", "amount"].includes(btn.dataset.act)) this._openAmount(group, btn.dataset.sec);
       else if (btn.dataset.act === "save") this._saveAmount(group, btn.dataset.loc === undefined ? (group.in_stock ? null : undefined) : btn.dataset.loc);
@@ -1515,7 +1518,8 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       }).join("");
       const b = (act, label, icon, primary) =>
         `<button data-act="${act}" data-key="${k}" data-sec="${sec}" class="${primary ? "primary" : ""}" ${saving ? "disabled" : ""}><ha-icon icon="${icon}"></ha-icon>${label}</button>`;
-      const btns = sec === "need" ? b("added", "Added", "mdi:basket-plus-outline", true) + b("have", "Have", "mdi:check")
+      const btns = row.skip ? b("undo", "Put back", "mdi:undo")
+        : sec === "need" ? b("added", "Added", "mdi:basket-plus-outline", true) + b("have", "Have", "mdi:check") + b("skip", "Skip", "mdi:cart-off")
         : sec === "have" ? b("amount", "Change amount", "mdi:pencil", true) + b("need", "Need", "mdi:cart-arrow-down")
           : b("undo", "Undo", "mdi:undo");
       // What the stock is already promised to: meals before this week's.
@@ -1530,7 +1534,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     const thumb = g.photo
       ? `<img class="th" src="${esc(g.photo)}" alt="" loading="lazy">`
       : `<span class="th emo" style="--tint:${aisle.color}">${esc((g.emoji && g.emoji !== "🍽️" ? g.emoji : null) || foodEmoji(g.name) || aisle.emoji)}</span>`;
-    return `<div class="row${saving ? " saving" : ""}" data-rid="${esc(rowId)}">
+    return `<div class="row${saving ? " saving" : ""}${row.skip ? " skip" : ""}" data-rid="${esc(rowId)}">
       <button class="line" data-act="toggle" data-key="${k}" data-sec="${sec}" aria-expanded="${open}">
         ${thumb}<span class="n">${esc(g.name)}</span><span class="a">${esc(row.text)}</span>
       </button>${detail}</div>`;
@@ -1648,7 +1652,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
       const shut = this._collapsed.has(key);
       return `<div class="sec ${key}${shut ? " shut" : ""}">
       <button class="sec-h" data-act="sec" data-sec="${key}" aria-expanded="${!shut}">
-        <ha-icon icon="${ICONS[key]}"></ha-icon><b>${label}</b><span class="count">${rows.length}</span>
+        <ha-icon icon="${ICONS[key]}"></ha-icon><b>${label}</b><span class="count">${rows.filter((r) => !r.skip).length}</span>
         <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon></button>
       ${shut ? "" : rows.length ? (inner || byAisle(key, rows)) : `<div class="empty">${empty}</div>`}
     </div>`;
@@ -1689,7 +1693,7 @@ class FridgeAssistantShoppingCard extends HTMLElement {
     };
     const mealsInner = allMeals.map(mrow).join("");
     const mealsSec = section("meals", "Meals", allMeals, "No meals planned.", mealsInner);
-    const toGet = need.length + added.length;
+    const toGet = need.filter((r) => !r.skip).length + added.length;
     const progress = toGet ? `<div class="progress"><div class="bar"><span style="width:${Math.round(added.length / toGet * 100)}%"></span></div>
       <div class="ptext">${added.length} of ${toGet} in the basket</div></div>` : "";
     const warn = (this._warnings || []).length ? `<details class="warn"${this._warnOpen ? " open" : ""}><summary><ha-icon icon="mdi:alert-outline"></ha-icon>

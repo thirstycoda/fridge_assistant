@@ -29,14 +29,14 @@ export const CATEGORY_LABELS = {
     breakfast: "Ontbijt", lunch: "Lunch", dinner: "Avondeten", snack: "Snack",
     bread_bakery: "Brood & bakkerij",
     sauces_spices: "Saus & kruiden", drinks: "Dranken", eggs: "Eieren",
-    leftovers: "Restjes", other: "Overig",
+    leftovers: "Restjes", evie: "Evie", other: "Overig",
   },
   en: {
     vegetables: "Vegetables", fruit: "Fruit", dairy: "Dairy", meat: "Meat", fish: "Fish",
     breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack",
     bread_bakery: "Bakery",
     sauces_spices: "Sauces & spices", drinks: "Drinks", eggs: "Eggs",
-    leftovers: "Leftovers", other: "Other",
+    leftovers: "Leftovers", evie: "Evie", other: "Other",
   },
 };
 export const KIND_LABELS = {

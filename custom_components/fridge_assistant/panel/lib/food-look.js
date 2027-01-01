@@ -29,7 +29,7 @@ export const AISLES = [
     labels: ["Baking", "Sugar & Sweeteners", "Desserts & Sweet Snacks", "Supplements & Extracts"], categories: ["snack"] },
   { key: "frozen", name: "Frozen", emoji: "❄️", color: "#90caf9", labels: [], categories: [] },
   { key: "drinks", name: "Drinks", emoji: "🥤", color: "#7986cb", labels: ["Beverages"], categories: ["drinks"] },
-  { key: "baby", name: "Baby", emoji: "🍼", color: "#f8bbd0", labels: [], categories: [] },
+  { key: "baby", name: "Baby", emoji: "🍼", color: "#f8bbd0", labels: [], categories: ["evie"] },
   { key: "household", name: "Household", emoji: "🧻", color: "#b0bec5", labels: [], categories: [] },
   { key: "other", name: "Other", emoji: "🛒", color: "#9e9e9e", labels: [], categories: [] },
 ];
@@ -97,7 +97,7 @@ export const STOCK_GROUPS = [MEALS, EVIE, ...AISLES];
 /* The stock tab group for an item: ``{name, category, kind, location}``.
  * Dishes only count as meals where leftovers are kept, and not snacks. */
 export function stockGroupOf(g) {
-  if (/^evie\b/i.test(String(g.name || "").trim())) return EVIE;
+  if (g.category === "evie" || /^evie\b/i.test(String(g.name || "").trim())) return EVIE;
   if (g.kind === "dish" && g.category !== "snack" && ["freezer", "fridge"].includes(g.location)) return MEALS;
   return aisleOf(g);
 }

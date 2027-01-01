@@ -232,6 +232,10 @@
         "recipe": {
           "name": "Recipe",
           "description": "Recipe name the dish is named after (or \"from <recipe>\" in its notes)."
+        },
+        "evie": {
+          "name": "Include Evie's food",
+          "description": "Turn off for a recipe that isn't Evie's, so her portions aren't used for it."
         }
       }
     },

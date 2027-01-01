@@ -148,7 +148,11 @@ const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
 /* Something in the freezer or fridge that is this recipe (filed as a dish or
  * an ingredient, either will do): named like it,
  * or labelled "From <recipe>" (when only part of it went in, e.g. the sauce). */
+export const isEvieRecipe = (recipe) => ((recipe && recipe.tags) || []).some((t) => norm(t && t.name ? t.name : t) === "evie");
+
 export function isDishOf(recipe, item) {
+  // Evie's food is only for her recipes: her Mac & Cheese isn't the family's.
+  if (item && item.category === "evie" && !isEvieRecipe(recipe)) return false;
   if (!recipe || !item || !["freezer", "fridge"].includes(item.location)) return false;
   const name = norm(recipe.name);
   return !!name && (norm(item.name) === name || norm(item.notes).includes(`from ${name}`));
@@ -246,7 +250,8 @@ export async function setMealSource(hass, todoEntity, entry, record, source) {
 export function addFreezerDish(hass, recipe, photo) {
   return hass.callWS({
     type: "fridge_assistant/add_item",
-    item: { name: recipe.name, contents: recipe.name, kind: "dish", location: "freezer", portions: 1, photo: photo || null },
+    item: { name: recipe.name, contents: recipe.name, kind: "dish", location: "freezer", portions: 1, photo: photo || null,
+      ...(isEvieRecipe(recipe) ? { category: "evie" } : {}) },
   });
 }
 

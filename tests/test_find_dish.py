@@ -57,6 +57,15 @@ class TestFindDishes(unittest.TestCase):
         self.assertFalse(dishes.counted_in_pieces({**box, "amount": 1.0}))
         self.assertFalse(dishes.counted_in_pieces({**box, "amount": 500.0, "amount_unit": "g"}))
 
+    def test_evies_food_is_only_for_her_recipes(self):
+        hers = {**dish("e", "Mac & Cheese"), "category": "evie"}
+        ours = dish("o", "Mac & Cheese")
+        ids = lambda evie: [d["id"] for d in dishes.find_dishes([hers, ours], "Mac & Cheese", evie)]
+        self.assertEqual(ids(False), ["o"])
+        self.assertEqual(ids(True), ["e", "o"])
+        self.assertTrue(dishes.is_evie_recipe({"tags": [{"name": "Evie"}]}))
+        self.assertFalse(dishes.is_evie_recipe({"tags": [{"name": "Evie Friendly"}, {"name": "Adults"}]}))
+
     def test_blank_recipe(self):
         self.assertEqual(dishes.find_dishes([dish("a", "")], "  "), [])
 

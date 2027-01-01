@@ -30,10 +30,21 @@ def servings(item: dict[str, Any]) -> int:
     return int(float(item["amount"])) if count and counted_in_pieces(item) else count
 
 
-def find_dishes(items: list[dict[str, Any]], recipe: str) -> list[dict[str, Any]]:
+def suits(item: dict[str, Any], evie_recipe: bool) -> bool:
+    """Evie's food is only for her recipes: her Mac & Cheese isn't the family's."""
+    return evie_recipe or item.get("category") != "evie"
+
+
+def is_evie_recipe(recipe: dict[str, Any] | None) -> bool:
+    """Whether a Mealie recipe is tagged Evie (not "Evie Friendly")."""
+    return any(_norm(t.get("name") if isinstance(t, dict) else t) == "evie"
+               for t in (recipe or {}).get("tags") or [])
+
+
+def find_dishes(items: list[dict[str, Any]], recipe: str, evie_recipe: bool = True) -> list[dict[str, Any]]:
     """Food in the freezer or fridge that is this recipe, oldest first, with
     an open portion left. Whether it's filed as a dish or an ingredient
-    doesn't matter. Same rule as the meal plan card: named
+    doesn't matter. Evie's food is left out unless it's a recipe of hers. Same rule as the meal plan card: named
     like the recipe, or with notes saying "from <recipe>"."""
     name = _norm(recipe)
     if not name:
@@ -41,6 +52,7 @@ def find_dishes(items: list[dict[str, Any]], recipe: str) -> list[dict[str, Any]
     found = [
         i for i in items
         if i.get("location") in ("freezer", "fridge")
+        and suits(i, evie_recipe)
         and not i.get("completed")
         and _open_portions(i) > 0
         and (_norm(i.get("name")) == name or f"from {name}" in _norm(i.get("notes")))

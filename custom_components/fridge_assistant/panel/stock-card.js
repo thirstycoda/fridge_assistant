@@ -540,6 +540,10 @@ class FridgeAssistantStockCard extends HTMLElement {
 
   _onChange(e) {
     const t = e.target;
+    // One or the other: Evie's food has its own group.
+    if ((t.id === "nmeal" || t.id === "nevie") && t.checked) {
+      this.shadowRoot.getElementById(t.id === "nmeal" ? "nevie" : "nmeal").checked = false;
+    }
     if (t.id === "exp" && this._dlg && this._dlg.mode === "item") this._setExpiry(t.value);
     if (t.id === "total" && this._dlg && this._dlg.mode === "item") this._setTotal();
     if (t.id === "totalunit" && this._dlg && this._dlg.mode === "item") {
@@ -1064,7 +1068,7 @@ class FridgeAssistantStockCard extends HTMLElement {
     const n = {
       name: seed.name || "", template_id: seed.template_id || null, barcode: seed.barcode || null,
       photo: seed.photo || "", emoji: seed.emoji || "", amount: "", unit: "each", units: ANY_UNITS, expiry: "", suggested: "",
-      created: !!seed.created, meal: false,
+      created: !!seed.created, meal: false, evie: false, ofEvie: false,
     };
     let tpl = this._tpl(n.template_id);
     if (n.name) {
@@ -1075,7 +1079,8 @@ class FridgeAssistantStockCard extends HTMLElement {
       } catch (e) { /* no suggestion */ }
     }
     if (tpl) {
-      n.meal = tpl.kind === "dish";
+      n.evie = n.ofEvie = tpl.category === "evie";
+      n.meal = tpl.kind === "dish" && !n.evie;
       n.units = amountUnits(tpl);
       n.emoji = n.emoji || realEmoji(tpl.emoji) || "";
     }
@@ -1102,7 +1107,8 @@ class FridgeAssistantStockCard extends HTMLElement {
         <select id="nunit" aria-label="Unit">${n.units.map((u) => `<option${u === n.unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select>
       </div></div>
       <div class="field"><label for="nexp">Best before</label><input id="nexp" type="date" value="${esc(n.expiry)}"></div>
-      ${LEFTOVER_PLACES.includes(this._config.location) ? `<label class="tick"><input id="nmeal" type="checkbox"${n.meal ? " checked" : ""}> Home-cooked meal</label>` : ""}
+      ${LEFTOVER_PLACES.includes(this._config.location) ? `<label class="tick"><input id="nmeal" type="checkbox"${n.meal ? " checked" : ""}> Home-cooked meal</label>
+      <label class="tick"><input id="nevie" type="checkbox"${n.evie ? " checked" : ""}> Evie's food</label>` : ""}
       <div class="foot"><button class="btn soft" data-act="close">Cancel</button>
         <button class="btn primary" data-act="doadd" ${this._busy ? "disabled" : ""}>Add</button></div>`;
   }
@@ -1121,15 +1127,21 @@ class FridgeAssistantStockCard extends HTMLElement {
     // A renamed item is matched to a food again by the server.
     if (n.template_id && name === n.name) item.template_id = n.template_id;
     const tick = $("nmeal");
-    if (tick) { n.meal = tick.checked; item.kind = n.meal ? "dish" : "ingredient"; }
+    if (tick) {
+      n.meal = tick.checked;
+      n.evie = $("nevie").checked;
+      item.kind = n.meal || n.evie ? "dish" : "ingredient";
+      if (n.evie) item.category = "evie";
+      else if (n.ofEvie) item.category = n.meal ? "dinner" : "other";
+    }
     if (n.barcode) item.barcode = n.barcode;
     if (n.photo) item.photo = n.photo;
     if ($("namt").value !== "" && amount > 0) { const b = toBase(amount, unit); item.amount = b.amount; item.amount_unit = b.unit; }
     if (expiry && expiry !== n.suggested) { item.expiry_date = expiry; item.expiry_source = "manual"; }
     await this._run(async () => {
-      // A food made just now: remember it's a meal, so the next batch is too.
-      if (n.created && n.meal && item.template_id) {
-        await this._ws("add_template", { template: { id: item.template_id, name, kind: "dish", category: "dinner" } });
+      // A food made just now: remember it's a meal or Evie's, so the next batch is too.
+      if (n.created && (n.meal || n.evie) && item.template_id) {
+        await this._ws("add_template", { template: { id: item.template_id, name, kind: "dish", category: n.evie ? "evie" : "dinner" } });
       }
       const res = await this._ws("add_item", { item });
       const added = res && res.item;
@@ -1171,7 +1183,7 @@ class FridgeAssistantStockCard extends HTMLElement {
     box.innerHTML = scored.slice(0, 40).map(([, t]) => {
       const aisle = aisleOf({ category: t.category, name: t.name });
       return `<button class="row" data-act="pick" data-id="${esc(t.id)}">${this._thumb("", realEmoji(t.emoji) || foodEmoji(t.name) || aisle.emoji, aisle.color)}
-        <span class="info"><div class="nm">${esc(t.name)}</div></span></button>`;
+        <span class="info"><div class="nm">${esc(t.name)}</div>${t.category === "evie" ? `<div class="amt">Evie's</div>` : ""}</span></button>`;
     }).join("") + (exact ? "" : `<button class="row" data-act="create">
         <span class="th" style="--tint:var(--primary-color)"><ha-icon icon="mdi:plus"></ha-icon></span>
         <span class="info"><div class="nm">Create “${esc(typed)}”</div><div class="amt">New food</div></span></button>`);
